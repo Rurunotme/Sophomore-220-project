@@ -1,19 +1,31 @@
 <?php
 
+use App\Http\Controllers\AdminController;
+use App\Http\Controllers\EmployeeController;
+use App\Http\Controllers\WebController;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', function () {
-    return view('home');
+Route::get('/', [WebController::class, 'home']);
+Route::get('/login', [WebController::class, 'viewlogin'])->name('login');
+Route::post('/login', [WebController::class, 'login']);
+Route::post('/logout', [WebController::class, 'logout']);
+
+Route::redirect('/admin', '/admin/overview');
+Route::redirect('/admindash', '/admin/overview');
+Route::redirect('/employeeportal', '/employee/workspace');
+
+Route::prefix('admin')->name('admin.')->middleware(['auth'])->group(function () {
+    Route::get('/overview', [AdminController::class, 'overview'])->name('overview');
+    Route::get('/employees', [AdminController::class, 'employees'])->name('employees');
+    Route::get('/attendance', [AdminController::class, 'attendance'])->name('attendance');
+    Route::get('/leave-requests', [AdminController::class, 'leaveRequests'])->name('leave-requests');
+    Route::get('/payroll', [AdminController::class, 'payroll'])->name('payroll');
 });
 
-Route::get('/login',function(){
-    return view('login');
-});
-
-Route::get('/admindash',function(){
-    return view('admindash');
-});
-
-Route::get('/employeeportal',function(){
-    return view('employeeportal');
+Route::prefix('employee')->name('employee.')->middleware(['auth'])->group(function () {
+    Route::get('/workspace', [EmployeeController::class, 'workspace'])->name('workspace');
+    Route::get('/attendance', [EmployeeController::class, 'attendance'])->name('attendance');
+    Route::get('/payslips', [EmployeeController::class, 'payslips'])->name('payslips');
+    Route::get('/leave', [EmployeeController::class, 'leave'])->name('leave');
+    Route::get('/salary-changes', [EmployeeController::class, 'salaryChanges'])->name('salary-changes');
 });
