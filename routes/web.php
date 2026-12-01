@@ -5,6 +5,7 @@ use App\Http\Controllers\WebController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\AdminController;
 use App\Models\ProfilePicture;
+use App\Models\Employee;
 
 Route::get('/', [WebController::class, 'home']);
 
@@ -40,3 +41,11 @@ Route::get('/employees/{employeeID}/picture', function ($employeeID) {
 
     return response($pic->pictureBlob, 200)->header('Content-Type', $pic->imageType);
 })->name('employee.picture');
+
+Route::get('/employees/totalemployees', function () {
+    $count = Employee::where('roleID', '!=', 1)->where('isCurrentEmployee', true)->count();
+
+    return response()->json([
+        'total_employees' => $count,
+    ]);
+})->name('employees.total');
