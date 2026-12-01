@@ -7,9 +7,6 @@ use App\Models\Employee;
 use App\Models\LeaveRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use App\Models\Employee;
-use App\Models\Department;
-use App\Models\LeaveRequest;
 use App\Models\EmployeeTimePunch;
 use App\Models\EmployeePaycheck;
 
