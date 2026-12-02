@@ -8,8 +8,7 @@
 <style>
   .filters {
     display: grid;
-    grid-template-columns: minmax(180px, 1.4fr) minmax(160px, 1fr) minmax(150px, 1fr);
-    gap: 12px;
+    grid-template-columns: minmax(180px, 1.4fr) minmax(160px, 1fr) minmax(150px, 1fr) minmax(150px, 1fr);    gap: 12px;
     margin-bottom: 28px;
   }
   .filters .select,

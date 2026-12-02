@@ -57,6 +57,8 @@ class AdminController extends Controller
     // The search box and department dropdown
     $search = trim((string) $request->query('q', '')); 
     $departmentID = $request->query('department');
+    $statusFilter = $request->query('status'); // Present / Late / On leave / Absent
+
 
     // List of departments for the dropdown: [id => name]
     $departments = Department::orderBY('departmentName')->pluck('departmentName', 'departmentID');
@@ -66,6 +68,11 @@ class AdminController extends Controller
 
     // Calculate the 4 cards at the top
     $stats = $this->buildStats($records);
+    // Apply the status dropdown AFTER the stats, so the top cards still count everyone
+    if ($statusFilter) {
+    $records = $records->where('status', $statusFilter)->values();
+}
+    
 
     // Send everything to the page 
     return view('admin.attendance', [
@@ -76,6 +83,8 @@ class AdminController extends Controller
         'day' => $day,
         'search' => $search,
         'departmentID' => $departmentID,
+        'statusFilter' => $statusFilter,
+        'statuses'     => ['Present', 'Late', 'On leave', 'Absent'],
     ]);
     }
     // Turns "2026-11-16" from the URL into a date.
