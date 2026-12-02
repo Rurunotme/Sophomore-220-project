@@ -279,6 +279,11 @@
       color: var(--warning);
     }
 
+    .badge-denied {
+      background: #fff1f2;
+      color: #b42332;
+    }
+
     .stat-value {
       display: block;
       margin: 10px 0 6px;

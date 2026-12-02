@@ -108,17 +108,12 @@
     <div class="stack">
       <section class="card" aria-labelledby="time-off-title">
         <h2 id="time-off-title">Plan your time off</h2>
-        <p>Check your balance and manage leave requests.</p>
+        <p>Submit time off and track your request status.</p>
 
         <div class="balance">
-          <span>Annual leave balance</span>
-          <strong>12 days available</strong>
+          <span>Pending requests</span>
+          <strong>{{ $pendingLeaveCount }}</strong>
         </div>
-
-        <dl class="details">
-          <div><dt>Allowance year</dt><dd>2026</dd></div>
-          <div><dt>Pending requests</dt><dd>1 request</dd></div>
-        </dl>
 
         <a class="button button-primary" href="{{ route('employee.leave') }}">
           Manage my leave
@@ -129,20 +124,28 @@
         <h2 id="leave-preview-title">My leave status</h2>
 
         <ul class="request-list">
-          <li>
-            <div>
-              <strong>Annual leave</strong>
-              <p>Nov 23–24, 2026</p>
-            </div>
-            <span class="badge badge-pending">Pending</span>
-          </li>
-          <li>
-            <div>
-              <strong>Annual leave</strong>
-              <p>Oct 19–20, 2026</p>
-            </div>
-            <span class="badge badge-success">Approved</span>
-          </li>
+          @forelse ($leaveRequests as $leaveRequest)
+            <li>
+              <div>
+                <strong>{{ $leaveRequest->leaveType }} leave</strong>
+                <p>
+                  {{ $leaveRequest->leaveDate->format('M j, Y') }}
+                  to
+                  {{ $leaveRequest->returnDate->format('M j, Y') }}
+                </p>
+              </div>
+              <span class="badge {{ $leaveRequest->status === 'Approved' ? 'badge-success' : ($leaveRequest->status === 'Denied' ? 'badge-denied' : 'badge-pending') }}">
+                {{ $leaveRequest->status }}
+              </span>
+            </li>
+          @empty
+            <li>
+              <div>
+                <strong>No requests yet</strong>
+                <p>Your time-off requests will appear here.</p>
+              </div>
+            </li>
+          @endforelse
         </ul>
       </section>
 
