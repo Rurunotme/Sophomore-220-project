@@ -92,14 +92,14 @@ class AdminController extends Controller
 
         $absentToday = max(0, $employeeCount - $presentToday - $employeesOnApprovedLeave);
 
-        $payrollQuery = EmployeePaycheck::join('employees', 'employee_paycheck.employeeID', '=', 'employees.employeeID')
-        ->where('employee_paycheck.payPeriodEnd', '>=', now()->startOfMonth())
-        ->where('employee_paycheck.payPeriodEnd', '<', now()->addMonth()->startOfMonth())
+        $payrollQuery = EmployeePaycheck::join('employees', 'employee_paychecks.employeeID', '=', 'employees.employeeID')
+        ->where('employee_paychecks.payPeriodEnd', '>=', now()->startOfMonth())
+        ->where('employee_paychecks.payPeriodEnd', '<', now()->addMonth()->startOfMonth())
         ->where('employees.roleID', '!=', 1);
 
 
-        $monthlyPayroll = (float) (clone $payrollQuery)->sum('employee_paycheck.grossPaymentAmount');
-        $payrollEmployeeCount = (clone $payrollQuery)->distinct()->count('employee_paycheck.employeeID');
+        $monthlyPayroll = (float) (clone $payrollQuery)->sum('employee_paychecks.grossPaymentAmount');
+        $payrollEmployeeCount = (clone $payrollQuery)->distinct()->count('employee_paychecks.employeeID');
         $payrollMonth = now()->format('F');
 
         $startDate = today()->subDays(6);
@@ -232,7 +232,38 @@ class AdminController extends Controller
             return redirect('/login');
         }
 
-        return view('admin.leave-requests', compact('user'));
+        $leaveRequests = LeaveRequest::query()
+            ->join('employees', 'leave_requests.employeeID', '=', 'employees.employeeID')
+            ->select('leave_requests.*', 'employees.name as employeeName', 'employees.email as employeeEmail')
+            ->orderByRaw("CASE WHEN leave_requests.status = 'Pending' THEN 0 ELSE 1 END")
+            ->orderByDesc('leave_requests.requestID')
+            ->get();
+        $pendingCount = $leaveRequests->where('status', 'Pending')->count();
+
+        return view('admin.leave-requests', compact('user', 'leaveRequests', 'pendingCount'));
+    }
+
+    public function updateLeaveRequest(Request $request, int $requestID)
+    {
+        if (!$this->getAdminUser()) {
+            abort(403);
+        }
+
+        $validated = $request->validate([
+            'status' => ['required', 'in:Approved,Denied'],
+        ]);
+
+        $leaveRequest = LeaveRequest::where('requestID', $requestID)->firstOrFail();
+
+        if ($leaveRequest->status !== 'Pending') {
+            return redirect()->route('admin.leave-requests')
+                ->withErrors(['status' => 'Only pending leave requests can be updated.']);
+        }
+
+        $leaveRequest->update(['status' => $validated['status']]);
+
+        return redirect()->route('admin.leave-requests')
+            ->with('status', 'Leave request ' . strtolower($validated['status']) . '.');
     }
 
     public function payroll(){
