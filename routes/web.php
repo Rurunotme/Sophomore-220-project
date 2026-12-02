@@ -19,7 +19,6 @@ Route::get('/admin', [WebController::class, 'admin']);
 
 Route::get('/employeeportal', [WebController::class, 'employeeportal']);
 
-
 Route::prefix('admin')->name('admin.')->middleware(['auth'])->group(function () {
     Route::get('/overview', [AdminController::class, 'overview'])->name('overview');
     Route::get('/employees', [AdminController::class, 'employees'])->name('employees');
