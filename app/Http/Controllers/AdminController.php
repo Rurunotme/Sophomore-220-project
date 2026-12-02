@@ -100,6 +100,7 @@ class AdminController extends Controller
         // Get current employees, applying the search box and department filter
         $employees = Employee::query()
             ->where('isCurrentEmployee', true)
+            ->where('roleID', '!=', 1) // leave out admins (roleID 1) from attendance
             ->when($search !== '', function ($q) use ($search) {
                 $q->where(function ($q) use ($search) {
                     $q->where('name', 'like', "%{$search}%")
