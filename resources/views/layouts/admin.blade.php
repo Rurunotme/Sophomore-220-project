@@ -15,6 +15,7 @@
       --muted: #737e94;
       --border: #e9ecf3;
       --success: #20865f;
+      --fail: #d63649;
       --radius: 8px;
     }
 
@@ -233,6 +234,7 @@
 
     .stat-note { color: var(--muted); font-size: 11px; }
     .positive { color: var(--success); }
+    .negative { color: var(--fail); }
 
     .content-grid {
       display: grid;
@@ -258,11 +260,9 @@
     }
 
     .chart-labels {
-      display: flex;
-      justify-content: space-between;
-      margin-top: 14px;
-      color: var(--muted);
-      font-size: 10px;
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      text-align: center;
     }
 
     .department-layout {
@@ -281,13 +281,7 @@
       width: 136px;
       height: 136px;
       border-radius: 50%;
-      background: conic-gradient(
-        #6554f5 0% 37.5%,
-        #9587ff 37.5% 54.69%,
-        #b1a7ff 54.69% 73.44%,
-        #cec7ff 73.44% 85.16%,
-        #e6e1ff 85.16% 100%
-      );
+      background: #e6e1ff;
     }
 
     .donut-center {
@@ -479,11 +473,10 @@
 
   <div class="app">
     <aside class="sidebar">
-    <p>
+      <a class="brand" href="{{ route('admin.overview') }}">
         <span class="brand-mark" aria-hidden="true">e</span>
         employease
-    </p>
-    <!-- make p tag into link to admin overview -->
+      </a>
 
       <p class="nav-label">Workspace</p>
 
@@ -507,7 +500,7 @@
            @if(request()->routeIs('admin.leave-requests*')) aria-current="page" @endif>
           <svg class="nav-icon" aria-hidden="true"><use href="#icon-leave"/></svg>
           Leave requests
-          <span class="count">3</span>
+          <span class="count" style='Display:none;'>3</span>
         </a>
         <a class="nav-link" href="{{ route('admin.payroll') }}"
            @if(request()->routeIs('admin.payroll*')) aria-current="page" @endif>
@@ -517,7 +510,13 @@
       </nav>
 
       <div class="profile">
-        <div class="avatar" aria-hidden="true">{{ $userInitials }}</div>
+        <img
+          class="avatar"
+          src="{{ route('employee.picture', $user->employeeID) }}"
+          alt="{{ $user->name }}"
+          onerror="this.hidden = true; this.nextElementSibling.hidden = false;"
+        >
+        <div class="avatar" aria-hidden="true" hidden>{{ $userInitials }}</div>
         <div>
           <strong>{{ $user->name }}</strong>
           <small>Workspace admin</small>
@@ -535,7 +534,13 @@
     <div class="workspace">
       <header class="topbar">
         <span class="breadcrumb" id="breadcrumb">@yield('title', 'Overview')</span>
-        <div class="avatar" aria-label="{{ $user->name }}">{{ $userInitials }}</div>
+        <img
+          class="avatar"
+          src="{{ route('employee.picture', $user->employeeID) }}"
+          alt="{{ $user->name }}"
+          onerror="this.hidden = true; this.nextElementSibling.hidden = false;"
+        >
+        <div class="avatar" aria-hidden="true" hidden>{{ $userInitials }}</div>
       </header>
 
       <main id="main-content">

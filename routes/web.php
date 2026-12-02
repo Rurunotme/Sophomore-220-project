@@ -3,6 +3,8 @@
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\WebController;
+use App\Models\Employee;
+use App\Models\ProfilePicture;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [WebController::class, 'home']);
@@ -29,3 +31,17 @@ Route::prefix('employee')->name('employee.')->middleware(['auth'])->group(functi
     Route::get('/leave', [EmployeeController::class, 'leave'])->name('leave');
     Route::get('/salary-changes', [EmployeeController::class, 'salaryChanges'])->name('salary-changes');
 });
+
+Route::get('/employees/{employeeID}/picture', function ($employeeID) {
+    $pic = ProfilePicture::findOrFail($employeeID);
+
+    return response($pic->pictureBlob, 200)->header('Content-Type', $pic->imageType);
+})->name('employee.picture');
+
+Route::get('/employees/totalemployees', function () {
+    $count = Employee::where('roleID', '!=', 1)->where('isCurrentEmployee', true)->count();
+
+    return response()->json([
+        'total_employees' => $count,
+    ]);
+})->name('employees.total');
