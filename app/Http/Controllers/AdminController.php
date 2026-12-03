@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Department;
 use App\Models\Employee;
+use App\Models\ProfilePicture;
 use App\Models\LeaveRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -187,7 +188,9 @@ class AdminController extends Controller
         $employees = Employee::query()
             ->leftJoin('departments', 'employees.departmentID', '=', 'departments.departmentID')
             ->leftJoin('roles', 'employees.roleID', '=', 'roles.roleID')
+            ->leftJoin('profile_pictures', 'employees.employeeID', '=', 'profile_pictures.employeeID')
             ->select('employees.*', 'departments.departmentName', 'roles.title as designation')
+            ->selectRaw('profile_pictures.employeeID as profilePictureID')
             ->selectSub($onLeaveSubquery, 'onLeave')
             ->when($request->filled('search'), function ($query) use ($request) {
                 $search = trim((string) $request->input('search'));
@@ -638,5 +641,30 @@ class AdminController extends Controller
             'deductions' => $deductions,
             'net_pay' => $netPay,
         ];
+    }
+
+    public function uploadProfile(Request $request, int $employeeID)
+    {
+        if (!$this->getAdminUser()) {
+            return response()->json(['message' => 'Unauthorized.'], 403);
+        }
+
+        $employee = Employee::findOrFail($employeeID);
+        $validated = $request->validate([
+            'picture' => ['required', 'image', 'mimes:jpeg,png,webp', 'max:2048'],
+        ]);
+        $picture = $validated['picture'];
+
+        ProfilePicture::updateOrCreate(
+            ['employeeID' => $employee->employeeID],
+            [
+                'pictureBlob' => file_get_contents($picture->getRealPath()),
+                'imageType' => $picture->getMimeType(),
+            ]
+        );
+
+        return response()->json([
+            'url' => route('employee.picture', $employee->employeeID),
+        ]);
     }
 }
