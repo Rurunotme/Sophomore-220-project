@@ -3,10 +3,624 @@
 @section('title', 'Employees')
 @section('description', 'Manage your people and employee information.')
 
+@push('styles')
+  <style>
+    .employee-directory {
+      overflow: hidden;
+      border: 1px solid #e5e9f0;
+      border-radius: 8px;
+      background: #fff;
+    }
+
+    .employee-filters {
+      display: grid;
+      grid-template-columns: minmax(180px, 1fr) 130px 148px;
+      align-items: center;
+      gap: 8px;
+      padding: 12px;
+      border-bottom: 1px solid #e5e9f0;
+    }
+
+    .employee-search,
+    .employee-filter {
+      width: 100%;
+      height: 28px;
+      padding: 0 9px;
+      border: 1px solid #e5e9f0;
+      border-radius: 6px;
+      background: #fff;
+      color: #182338;
+      font: inherit;
+      font-size: 10px;
+    }
+
+    .employee-search::placeholder {
+      color: #182338;
+      opacity: 1;
+    }
+
+    .employee-filter {
+      color: #344054;
+    }
+
+    .employee-search:focus-visible,
+    .employee-filter:focus-visible {
+      outline: none;
+    }
+
+    .employee-table-scroll {
+      overflow-x: auto;
+    }
+
+    .employee-table {
+      width: 100%;
+      min-width: 700px;
+      border-collapse: collapse;
+      text-align: left;
+      white-space: normal;
+      font-size: 10px;
+    }
+
+    .employee-table th {
+      height: 29px;
+      padding: 0 12px;
+      background: #f7f8fb;
+      color: #647084;
+      font-size: 8px;
+      font-weight: 500;
+      text-transform: uppercase;
+    }
+
+    .employee-table td {
+      height: 44px;
+      padding: 7px 12px;
+      border-bottom: 1px solid #e9ecf3;
+      color: #182338;
+      vertical-align: middle;
+    }
+
+    .employee-table tbody tr:last-child td {
+      border-bottom: 0;
+    }
+
+    .employee-person {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .employee-avatar {
+      display: inline-flex;
+      flex: 0 0 30px;
+      align-items: center;
+      justify-content: center;
+      width: 30px;
+      height: 30px;
+      padding: 0;
+      border: 0;
+      border-radius: 50%;
+      overflow: hidden;
+      background: #eeeaff;
+      color: #6554f5;
+      font-size: 10px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .employee-avatar img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .employee-profile-dialog {
+      width: min(380px, calc(100% - 32px));
+      max-width: 380px;
+      padding: 0;
+      border: 0;
+      border-radius: 12px;
+      color: #182338;
+      box-shadow: 0 18px 50px rgba(24, 35, 56, 0.2);
+    }
+
+    .employee-profile-dialog::backdrop {
+      background: rgba(24, 35, 56, 0.45);
+    }
+
+    .employee-profile-modal {
+      padding: 24px;
+      text-align: center;
+    }
+
+    .employee-profile-modal h2 {
+      margin: 0 0 6px;
+      font-size: 17px;
+    }
+
+    .employee-profile-name {
+      color: #737e94;
+      font-size: 12px;
+    }
+
+    .employee-profile-preview {
+      display: grid;
+      place-items: center;
+      width: 96px;
+      height: 96px;
+      margin: 18px auto;
+      overflow: hidden;
+      border-radius: 50%;
+      background: #eeeaff;
+      color: #6554f5;
+      font-size: 30px;
+      font-weight: 600;
+    }
+
+    .employee-profile-preview img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .employee-profile-file {
+      display: block;
+      width: 100%;
+      margin: 16px 0;
+      font-size: 12px;
+    }
+
+    .employee-profile-error {
+      margin: 8px 0;
+      color: #b42332;
+      font-size: 12px;
+    }
+
+    .employee-profile-cancel,
+    .employee-profile-save {
+      padding: 8px 16px;
+      color: #6554f5;
+      border: 0;
+      background: none;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .employee-profile-save {
+      color: #fff;
+      background: #6554f5;
+    }
+
+    .employee-profile-cancel:hover {
+      background: #f0ecff;
+    }
+
+    .employee-person-details {
+      min-width: 0;
+    }
+
+    .employee-person-name {
+      display: block;
+      margin-bottom: 3px;
+      font-size: 10px;
+      font-weight: 500;
+    }
+
+    .employee-person-email,
+    .employee-joined {
+      display: block;
+      color: #737e94;
+      font-size: 9px;
+    }
+
+    .employee-status {
+      display: inline-block;
+      padding: 3px 7px;
+      border-radius: 4px;
+      font-size: 9px;
+      line-height: 1.2;
+    }
+
+    .employee-status-active {
+      background: #e7f5ef;
+      color: #237d61;
+    }
+
+    .employee-status-leave {
+      background: #fff3d6;
+      color: #845b12;
+    }
+
+    .employee-status-inactive {
+      background: #f0f2f5;
+      color: #647084;
+    }
+
+    .employee-row-actions {
+      color: #647084;
+      font-size: 15px;
+      text-align: center;
+    }
+
+    .employee-pagination {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-height: 50px;
+      padding: 8px 12px;
+      border-top: 1px solid #e9ecf3;
+    }
+
+    .employee-pagination-summary {
+      color: #737e94;
+      font-size: 9px;
+    }
+
+    .employee-pagination-controls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .employee-page-link {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 26px;
+      height: 27px;
+      padding: 0 9px;
+      border: 1px solid #e5e9f0;
+      border-radius: 5px;
+      background: #fff;
+      color: #182338;
+      font-size: 10px;
+    }
+
+    .employee-page-link-current {
+      border-color: #6554f5;
+      background: #6554f5;
+      color: #fff;
+    }
+
+    .employee-page-link-disabled {
+      color: #98a2b3;
+      cursor: default;
+    }
+
+    .employee-empty-state {
+      padding: 28px 14px;
+      color: #647084;
+      font-size: 11px;
+      text-align: center;
+    }
+
+    .employee-visually-hidden {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    @media (max-width: 680px) {
+      .employee-filters {
+        grid-template-columns: minmax(0, 1fr) minmax(120px, 0.6fr);
+      }
+
+      .employee-search-wrap {
+        grid-column: 1 / -1;
+      }
+    }
+
+    @media (max-width: 480px) {
+      .employee-pagination {
+        align-items: flex-start;
+        flex-direction: column;
+      }
+
+      .employee-filter {
+        outline:none;
+    }
+}
+  </style>
+@endpush
+@push('scripts')
+  <script>
+    // Profile ----------------------------------------------------------------------------
+    document.addEventListener('DOMContentLoaded', function () {
+      let clickedProfile; // the profile you clicked
+      let originalProfile; // the profile set before you upload a new profile 
+      const profileName = document.getElementById('employee-profile-name'); // employee's name
+
+      // Previewing profiles -----
+      const previewImage = document.getElementById('employee-profile-image'); // image uploaded
+      const previewInitial = document.getElementById('employee-profile-initial'); // employee's initial as a pfp
+      // Uploading profiles + messages -----
+      const dialog = document.getElementById('employee-profile-dialog'); // button to upload images
+      const fileInput = document.getElementById('employee-profile-file'); // file uploaded
+      const errorMessage = document.getElementById('employee-profile-error'); // message
+      const saveProfileButton = document.getElementById('employee-profile-save'); // save profile
+      const uploadForm = document.getElementById('uploadForm');
+
+      // Show error messages ----
+      function showMessage(message) {
+        errorMessage.textContent = message;
+        errorMessage.hidden = false;
+      }
+
+      document.querySelectorAll('.employee-avatar').forEach(function (profile) {
+        profile.addEventListener('click', function () {
+          clickedProfile = this; // profile clicked
+          originalProfile = profile.innerHTML; // current profile that's set is the original
+          profileName.textContent = profile.dataset.employeeName;
+          uploadForm.action = profile.dataset.uploadUrl;
+          fileInput.value = '';
+          saveProfileButton.hidden = true;
+          errorMessage.textContent = '';
+          errorMessage.hidden = true;
+
+          const currentImage = profile.querySelector('img');
+          if (currentImage) {
+            previewImage.src = currentImage.src;
+            previewImage.hidden = false;
+            previewInitial.hidden = true;
+          } else {
+            previewImage.hidden = true;
+            previewInitial.textContent = profile.textContent.trim();
+            previewInitial.hidden = false;
+          }
+
+          dialog.showModal();
+        });
+      });
+
+    // Event listener for checking image ----------------------------------------------
+      fileInput.addEventListener('change', function () {
+        const file = fileInput.files[0]; // current file
+        const maxProfileSize = 2 * 1024 * 1024; // max file size
+        const allowedImageType = ['image/jpeg', 'image/png', 'image/webp']; // allowed types of images
+        if (!file) {
+          return;
+        }   
+
+        saveProfileButton.hidden = true;
+        errorMessage.hidden = true;
+
+        // checks image type
+        if (!allowedImageType.includes(file.type)) {
+          showMessage('Please choose a JPG, PNG or WebP image.');
+          fileInput.value = '';
+          return;
+        }
+
+        // checks file size
+        if (file.size > maxProfileSize) {
+          showMessage('File is too large. Max size is 2MB.');
+          fileInput.value = '';
+          return;
+        }
+
+        const reader = new FileReader();
+        reader.addEventListener('load', async function () {
+          previewImage.src = reader.result;
+          saveProfileButton.hidden = false;
+          previewImage.hidden = false;
+          previewInitial.hidden = true;
+
+          const avatarImage = document.createElement('img');
+          avatarImage.src = reader.result;
+          avatarImage.alt = '';
+          clickedProfile.replaceChildren(avatarImage);
+          showMessage('Profile picture preview');
+        });
+        reader.addEventListener('error', function () {
+          showMessage('The image could not be previewed.');
+        });
+        reader.readAsDataURL(file);
+      });
+
+      saveProfileButton.addEventListener('click', async function () {
+        const file = fileInput.files[0];
+        saveProfileButton.disabled = true;
+      if (!file|| !clickedProfile) {
+        return;
+      }
+
+        try {
+          // request upload pf
+          const response = await fetch(uploadForm.action, {
+            method: 'POST', headers: { 'Accept': 'application/json' },
+            body: new FormData(uploadForm) });
+          const result = await response.json();
+          // failed upload
+          if (!response.ok) {
+            throw new Error(result.message || 'Upload failed.');
+          }
+
+          clickedProfile.querySelector('img').src = result.url;
+          originalProfile = clickedProfile.innerHTML;
+          showMessage('Profile picture saved.');
+          dialog.close();
+        } catch (error) {
+          showMessage(error.message || 'Upload failed.');
+        } finally {
+          saveProfileButton.disabled = false;
+        }
+      });
+
+      // checks for cancelled button getting clicked
+      document.getElementById('employee-profile-cancel').addEventListener('click', function () {
+        if (clickedProfile) {
+          clickedProfile.innerHTML = originalProfile; // reverts profile back to original
+        }
+        saveProfileButton.hidden = true;
+        dialog.close();
+      });
+
+      // checks for cancelled button getting clicked
+      dialog.addEventListener('cancel', function () {
+        if (clickedProfile) {
+          clickedProfile.innerHTML = originalProfile;
+        }
+        saveProfileButton.hidden = true;
+        });
+    });
+  </script>
+
+@endpush
 @section('content')
-  <div class="card empty-state">
-    <h2>Employee directory</h2>
-    <p>Add your employee table, department filters, search,
-      and employee profile views here.</p>
-  </div>
+  <section class="employee-directory" aria-label="Employee directory">
+    <form class="employee-filters" method="GET" action="{{ route('admin.employees') }}">
+      <div class="employee-search-wrap">
+        <label class="employee-visually-hidden" for="employee-search">Search by name or email</label>
+        <input
+          class="employee-search" id="employee-search" name="search"
+          type="search" value="{{ request('search') }}" placeholder="Search by name or email...">
+      </div>
+
+      <!-- Filter by department ------------------------------------------------  -->
+      <label class="employee-visually-hidden" for="department-filter">Filter by department</label>
+      <select class="employee-filter" id="department-filter" name="department" onchange="this.form.submit()">
+        <option value="">Department: All</option>
+        @foreach ($departments as $department)
+          <option value="{{ $department->departmentID }}" @selected((string) request('department') === (string) $department->departmentID)>
+          {{ $department->departmentName }}</option>
+        @endforeach
+      </select>
+
+      <!-- Filter by status ------------------------------------------------  -->
+      <label class="employee-visually-hidden" for="status-filter">Filter by status</label>
+      <select class="employee-filter" id="status-filter" name="status" onchange="this.form.submit()">
+        <option value="">Status: All</option>
+        <option value="active" @selected(request('status') === 'active')>Active</option>
+        <option value="leave" @selected(request('status') === 'leave')>On leave</option>
+        <option value="inactive" @selected(request('status') === 'inactive')>Inactive</option>
+      </select>
+    </form>
+      <!-- Employees ------------------------------------------------  -->
+    <div id="employee-list-container">
+    @if ($employees->isEmpty())
+      <div class="employee-empty-state">
+        <p>No employee records were found.</p>
+      </div>
+    @else
+      <div class="employee-table-scroll">
+        <table class="employee-table">
+          <caption class="employee-visually-hidden">Employee directory</caption>
+          <thead>
+            <tr>
+              <th scope="col">Employee</th>
+              <th scope="col">Department</th>
+              <th scope="col">Designation</th>
+              <th scope="col">Status</th>
+              <th scope="col">Joined</th>
+              <th scope="col"><span class="employee-visually-hidden">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody id="employee-container">
+            @foreach ($employees as $employee)
+              <tr>
+                <td>
+                  <div class="employee-person">
+                    <button
+                      class="employee-avatar"
+                      type="button"
+                      aria-label="Preview profile picture for {{ $employee->name }}"
+                      data-employee-name="{{ $employee->name }}"
+                      data-upload-url="{{ route('admin.employees.upload-profile', $employee->employeeID) }}"
+                    >
+                      @if ($employee->profilePictureID)
+                        <img src="{{ route('employee.picture', $employee->employeeID) }}" alt="">
+                      @else
+                        {{ strtoupper(substr($employee->name, 0, 1)) }}
+                      @endif
+                    </button>
+                    <div class="employee-person-details">
+                      <span class="employee-person-name">{{ $employee->name }}</span>
+                      <span class="employee-person-email">{{ $employee->email }}</span>
+                    </div>
+                  </div>
+                </td>
+                <td>{{ $employee->departmentName ?? 'Not assigned' }}</td>
+                <td>{{ $employee->designation ?? 'Not assigned' }}</td>
+                <td>
+                  @if ($employee->onLeave)
+                    <span class="employee-status employee-status-leave">On leave</span>
+                  @elseif ($employee->isCurrentEmployee)
+                    <span class="employee-status employee-status-active">Active</span>
+                  @else
+                    <span class="employee-status employee-status-inactive">Inactive</span>
+                  @endif
+                </td>
+                <td class="employee-joined">Not recorded</td>
+                <td class="employee-row-actions" aria-hidden="true">&#8226;&#8226;&#8226;</td>
+              </tr>
+            @endforeach
+          </tbody>
+        </table>
+      </div>
+      <footer class="employee-pagination">
+        <span class="employee-pagination-summary">
+          Showing {{ $employees->firstItem() ?? 0 }}–{{ $employees->lastItem() ?? 0 }}
+          of {{ $employees->total() }} employees
+        </span>
+        <nav class="employee-pagination-controls" aria-label="Employee pages">
+          @if ($employees->onFirstPage())
+            <span class="employee-page-link employee-page-link-disabled" aria-disabled="true">&larr; Previous</span>
+          @else
+            <a class="employee-page-link" href="{{ $employees->previousPageUrl() }}">&larr; Previous</a>
+          @endif
+
+          @php
+            $firstPage = max(1, $employees->currentPage() - 1);
+            $lastPage = min($employees->lastPage(), $employees->currentPage() + 1);
+          @endphp
+          @for ($page = $firstPage; $page <= $lastPage; $page++)
+            @if ($page === $employees->currentPage())
+              <span class="employee-page-link employee-page-link-current" aria-current="page">{{ $page }}</span>
+            @else
+              <a class="employee-page-link" href="{{ $employees->url($page) }}">{{ $page }}</a>
+            @endif
+          @endfor
+
+          @if ($employees->hasMorePages())
+            <a class="employee-page-link" href="{{ $employees->nextPageUrl() }}">Next &rarr;</a>
+          @else
+            <span class="employee-page-link employee-page-link-disabled" aria-disabled="true">Next &rarr;</span>
+          @endif
+        </nav>
+      </footer>
+    @endif
+    </div>
+    <dialog class="employee-profile-dialog" id="employee-profile-dialog" aria-labelledby="employee-profile-title">
+    <form id="uploadForm" method="POST" enctype="multipart/form-data">
+    @csrf
+    <div class="employee-profile-modal">
+        <h2 id="employee-profile-title">Upload profile picture</h2>
+        <p class="name" id="employee-profile-name"></p>
+        <!-- Previewing profile ----------------------------- -->
+        <div class="employee-profile-preview">
+          <span id="employee-profile-initial" aria-hidden="true"></span>
+          <img id="employee-profile-image" alt="" hidden>
+        </div>
+        <!-- Upload profile ----------------------------- -->
+        <input
+          class="employee-profile-file"
+          id="employee-profile-file"
+          name="picture"
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+        >
+        <p class="employee-profile-error" id="employee-profile-error" role="status" aria-live="polite" hidden></p>
+        <button class="employee-profile-save" id="employee-profile-save" hidden=true type="button">Save as profile picture</button>
+        <button class="employee-profile-cancel" id="employee-profile-cancel" type="button">Cancel</button>
+      </div>
+    </form>
+    </dialog>
+  </section>
 @endsection
+  

@@ -18,13 +18,14 @@ Route::get('/admin', [WebController::class, 'admin']);
 
 Route::get('/employeeportal', [WebController::class, 'employeeportal']);
 
-
 Route::prefix('admin')->name('admin.')->middleware(['auth'])->group(function () {
     Route::get('/overview', [AdminController::class, 'overview'])->name('overview');
     Route::get('/employees', [AdminController::class, 'employees'])->name('employees');
     Route::get('/attendance', [AdminController::class, 'attendance'])->name('attendance');
     Route::get('/leave-requests', [AdminController::class, 'leaveRequests'])->name('leave-requests');
     Route::get('/payroll', [AdminController::class, 'payroll'])->name('payroll');
+    Route::post('/payroll/process', [AdminController::class, 'processPayroll'])->name('payroll.process');
+    Route::get('/payroll/paycheck/{paycheckID}/pdf', [AdminController::class, 'paycheckPdf'])->name('payroll.pdf');
 });
 
 Route::prefix('employee')->name('employee.')->middleware(['auth'])->group(function () {
