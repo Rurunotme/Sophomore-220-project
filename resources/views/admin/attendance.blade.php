@@ -84,6 +84,12 @@
           </option>
         @endforeach
       </select>
+      <select class="select" name="status" aria-label="Status">
+        <option value="">Status: All</option>
+        @foreach ($statuses as $status)
+          <option value="{{ $status }}" @selected($statusFilter === $status)>{{ $status }}</option>
+        @endforeach
+      </select>
     </form>
 
     <h2 id="records-title">Daily records</h2>
