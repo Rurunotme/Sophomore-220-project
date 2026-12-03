@@ -170,13 +170,28 @@
       font-size: 12px;
     }
 
-    .employee-profile-close {
+    .employee-profile-error {
+      margin: 8px 0;
+      color: #b42332;
+      font-size: 12px;
+    }
+
+    .employee-profile-cancel,
+    .employee-profile-save {
       padding: 8px 16px;
+      color: #6554f5;
       border: 0;
+      background: none;
       border-radius: 6px;
-      background: #6554f5;
-      color: #fff;
       cursor: pointer;
+    }
+    .employee-profile-save {
+      color: #fff;
+      background: #6554f5;
+    }
+
+    .employee-profile-cancel:hover {
+      background: #f0ecff;
     }
 
     .employee-person-details {
@@ -315,53 +330,47 @@
 @endpush
 @push('scripts')
   <script>
-    // event listener for search bar
+    // Profile ----------------------------------------------------------------------------
     document.addEventListener('DOMContentLoaded', function () {
-      const searchFilter = document.getElementById('employee-search');
-      const timer;
-      if (!search){
-        return;
-      }
-      // event listener for dropdown menu
-      searchFilter.addEventListener('input', function () {
-        clearTimeout(timer);
-        timer = setTimeout(function () {
-          searchFilter.form.submit();
-        }, 400);
-      });
-    });
-  </script>
-@endpush
-@push('scripts')
-  <script>
-    document.addEventListener('DOMContentLoaded', function () {
-      const dialog = document.getElementById('employee-profile-dialog');
-      const fileInput = document.getElementById('employee-profile-file');
-      const profileName = document.getElementById('employee-profile-name');
-      const previewImage = document.getElementById('employee-profile-image');
-      const previewInitial = document.getElementById('employee-profile-initial');
-      const uploadStatus = document.getElementById('employee-profile-status');
-      let activeAvatar;
+      let clickedProfile; // the profile you clicked
+      let originalProfile; // the profile set before you upload a new profile 
+      const profileName = document.getElementById('employee-profile-name'); // employee's name
 
-      if (!dialog || !fileInput || !profileName || !previewImage || !previewInitial || !uploadStatus) {
-        return;
+      // Previewing profiles -----
+      const previewImage = document.getElementById('employee-profile-image'); // image uploaded
+      const previewInitial = document.getElementById('employee-profile-initial'); // employee's initial as a pfp
+      // Uploading profiles + messages -----
+      const dialog = document.getElementById('employee-profile-dialog'); // button to upload images
+      const fileInput = document.getElementById('employee-profile-file'); // file uploaded
+      const errorMessage = document.getElementById('employee-profile-error'); // message
+      const saveProfileButton = document.getElementById('employee-profile-save'); // save profile
+      const uploadForm = document.getElementById('uploadForm');
+
+      // Show error messages ----
+      function showMessage(message) {
+        errorMessage.textContent = message;
+        errorMessage.hidden = false;
       }
 
-      document.querySelectorAll('.employee-avatar').forEach(function (avatar) {
-        avatar.addEventListener('click', function () {
-          activeAvatar = avatar;
-          profileName.textContent = avatar.dataset.employeeName;
+      document.querySelectorAll('.employee-avatar').forEach(function (profile) {
+        profile.addEventListener('click', function () {
+          clickedProfile = this; // profile clicked
+          originalProfile = profile.innerHTML; // current profile that's set is the original
+          profileName.textContent = profile.dataset.employeeName;
+          uploadForm.action = profile.dataset.uploadUrl;
           fileInput.value = '';
-          uploadStatus.textContent = 'Choose an image to preview. It will not be saved after reload.';
+          saveProfileButton.hidden = true;
+          errorMessage.textContent = '';
+          errorMessage.hidden = true;
 
-          const currentImage = avatar.querySelector('img');
+          const currentImage = profile.querySelector('img');
           if (currentImage) {
             previewImage.src = currentImage.src;
             previewImage.hidden = false;
             previewInitial.hidden = true;
           } else {
             previewImage.hidden = true;
-            previewInitial.textContent = avatar.textContent.trim();
+            previewInitial.textContent = profile.textContent.trim();
             previewInitial.hidden = false;
           }
 
@@ -369,39 +378,99 @@
         });
       });
 
+    // Event listener for checking image ----------------------------------------------
       fileInput.addEventListener('change', function () {
-        const file = fileInput.files[0];
-        if (!file) return;
+        const file = fileInput.files[0]; // current file
+        const maxProfileSize = 2 * 1024 * 1024; // max file size
+        const allowedImageType = ['image/jpeg', 'image/png', 'image/webp']; // allowed types of images
+        if (!file) {
+          return;
+        }   
 
-        if (!file.type.startsWith('image/')) {
-          uploadStatus.textContent = 'Please choose an image file.';
+        saveProfileButton.hidden = true;
+        errorMessage.hidden = true;
+
+        // checks image type
+        if (!allowedImageType.includes(file.type)) {
+          showMessage('Please choose a JPG, PNG or WebP image.');
+          fileInput.value = '';
+          return;
+        }
+
+        // checks file size
+        if (file.size > maxProfileSize) {
+          showMessage('File is too large. Max size is 2MB.');
           fileInput.value = '';
           return;
         }
 
         const reader = new FileReader();
-        reader.addEventListener('load', function () {
+        reader.addEventListener('load', async function () {
           previewImage.src = reader.result;
+          saveProfileButton.hidden = false;
           previewImage.hidden = false;
           previewInitial.hidden = true;
 
           const avatarImage = document.createElement('img');
           avatarImage.src = reader.result;
           avatarImage.alt = '';
-          activeAvatar.replaceChildren(avatarImage);
-          uploadStatus.textContent = 'Temporary preview only. This image is not uploaded.';
+          clickedProfile.replaceChildren(avatarImage);
+          showMessage('Profile picture preview');
         });
         reader.addEventListener('error', function () {
-          uploadStatus.textContent = 'The image could not be previewed.';
+          showMessage('The image could not be previewed.');
         });
         reader.readAsDataURL(file);
       });
 
-      document.getElementById('employee-profile-close').addEventListener('click', function () {
+      saveProfileButton.addEventListener('click', async function () {
+        const file = fileInput.files[0];
+        saveProfileButton.disabled = true;
+      if (!file|| !clickedProfile) {
+        return;
+      }
+
+        try {
+          // request upload pf
+          const response = await fetch(uploadForm.action, {
+            method: 'POST', headers: { 'Accept': 'application/json' },
+            body: new FormData(uploadForm) });
+          const result = await response.json();
+          // failed upload
+          if (!response.ok) {
+            throw new Error(result.message || 'Upload failed.');
+          }
+
+          clickedProfile.querySelector('img').src = result.url;
+          originalProfile = clickedProfile.innerHTML;
+          showMessage('Profile picture saved.');
+          dialog.close();
+        } catch (error) {
+          showMessage(error.message || 'Upload failed.');
+        } finally {
+          saveProfileButton.disabled = false;
+        }
+      });
+
+      // checks for cancelled button getting clicked
+      document.getElementById('employee-profile-cancel').addEventListener('click', function () {
+        if (clickedProfile) {
+          clickedProfile.innerHTML = originalProfile; // reverts profile back to original
+        }
+        saveProfileButton.hidden = true;
         dialog.close();
       });
+
+      // checks for cancelled button getting clicked
+      dialog.addEventListener('cancel', function () {
+        if (clickedProfile) {
+          clickedProfile.innerHTML = originalProfile;
+        }
+        saveProfileButton.hidden = true;
+        });
     });
   </script>
+
 @endpush
 @section('content')
   <section class="employee-directory" aria-label="Employee directory">
@@ -462,8 +531,13 @@
                       type="button"
                       aria-label="Preview profile picture for {{ $employee->name }}"
                       data-employee-name="{{ $employee->name }}"
+                      data-upload-url="{{ route('admin.employees.upload-profile', $employee->employeeID) }}"
                     >
-                      {{ strtoupper(substr($employee->name, 0, 1)) }}
+                      @if ($employee->profilePictureID)
+                        <img src="{{ route('employee.picture', $employee->employeeID) }}" alt="">
+                      @else
+                        {{ strtoupper(substr($employee->name, 0, 1)) }}
+                      @endif
                     </button>
                     <div class="employee-person-details">
                       <span class="employee-person-name">{{ $employee->name }}</span>
@@ -523,17 +597,29 @@
     @endif
     </div>
     <dialog class="employee-profile-dialog" id="employee-profile-dialog" aria-labelledby="employee-profile-title">
-      <div class="employee-profile-modal">
+    <form id="uploadForm" method="POST" enctype="multipart/form-data">
+    @csrf
+    <div class="employee-profile-modal">
         <h2 id="employee-profile-title">Upload profile picture</h2>
-        <p class="employee-profile-name" id="employee-profile-name"></p>
+        <p class="name" id="employee-profile-name"></p>
+        <!-- Previewing profile ----------------------------- -->
         <div class="employee-profile-preview">
           <span id="employee-profile-initial" aria-hidden="true"></span>
           <img id="employee-profile-image" alt="" hidden>
         </div>
-        <input class="employee-profile-file" id="employee-profile-file" type="file" accept="image/*">
-        <span class="employee-visually-hidden" id="employee-profile-status" aria-live="polite"></span>
-        <button class="employee-profile-close" id="employee-profile-close" type="button">Close</button>
+        <!-- Upload profile ----------------------------- -->
+        <input
+          class="employee-profile-file"
+          id="employee-profile-file"
+          name="picture"
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+        >
+        <p class="employee-profile-error" id="employee-profile-error" role="status" aria-live="polite" hidden></p>
+        <button class="employee-profile-save" id="employee-profile-save" hidden=true type="button">Save as profile picture</button>
+        <button class="employee-profile-cancel" id="employee-profile-cancel" type="button">Cancel</button>
       </div>
+    </form>
     </dialog>
   </section>
 @endsection

@@ -24,6 +24,8 @@ Route::prefix('admin')->name('admin.')->middleware(['auth'])->group(function () 
     Route::get('/attendance', [AdminController::class, 'attendance'])->name('attendance');
     Route::get('/leave-requests', [AdminController::class, 'leaveRequests'])->name('leave-requests');
     Route::get('/payroll', [AdminController::class, 'payroll'])->name('payroll');
+    Route::post('/employees/{employeeID}/picture', [AdminController::class, 'uploadProfile'])
+        ->name('employees.upload-profile');
 });
 
 Route::prefix('employee')->name('employee.')->middleware(['auth'])->group(function () {
@@ -39,3 +41,4 @@ Route::get('/employees/{employeeID}/picture', function ($employeeID) {
 
     return response($pic->pictureBlob, 200)->header('Content-Type', $pic->imageType);
 })->name('employee.picture');
+
