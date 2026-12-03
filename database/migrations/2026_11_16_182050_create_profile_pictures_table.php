@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -17,6 +18,11 @@ return new class extends Migration
             $table->binary('pictureBlob');
             $table->string('imageType');
         });
+
+        // fixed: there was a problem with image size 
+        if (DB::getDriverName() === 'mysql') {
+            DB::statement('ALTER TABLE profile_pictures MODIFY pictureBlob MEDIUMBLOB NOT NULL');
+        }
     }
 
     /**
