@@ -8,8 +8,9 @@
 <style>
   .filters {
     display: grid;
-    grid-template-columns: minmax(180px, 1.4fr) minmax(160px, 1fr) minmax(150px, 1fr) minmax(150px, 1fr);    gap: 12px;
+    grid-template-columns: minmax(180px, 1.2fr) minmax(280px, 1.4fr) minmax(150px, 1fr) minmax(150px, 1fr);
     margin-bottom: 28px;
+    gap: 12px;
   }
   .filters .select,
   .filters .search,
@@ -24,6 +25,22 @@
     font-size: 12px;
     font-weight: 500;
   }
+  .filters .date-range {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: #fff;
+}
+.date-range input {
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 500;
+}
 
   /* Status badge colors (match the Figma) */
   .badge-present { background: #e9f6ef; color: #187453; }
@@ -46,8 +63,7 @@
   {{-- The 4 summary cards --}}
   <div class="stats-grid">
     <article class="card">
-      <p>Present{{ $day->isToday() ? ' today' : '' }}</p>
-      <strong class="stat-value">{{ $stats['present'] }}</strong>
+      <p>Present{{ (!$multiDay && $to->isToday()) ? ' today' : '' }}</p>      <strong class="stat-value">{{ $stats['present'] }}</strong>
       <span class="stat-note">{{ $stats['presentRate'] }}% attendance rate</span>
     </article>
     <article class="card">
@@ -73,9 +89,13 @@
       <input class="search" type="search" name="q" value="{{ $search }}"
              placeholder="Search employee…" aria-label="Search employee">
 
-      <input class="date-input" type="date" name="date" value="{{ $day->toDateString() }}"
-             max="{{ today()->toDateString() }}" aria-label="Date">
-
+      <div class="date-range">
+  <input type="date" name="from" value="{{ $from->toDateString() }}"
+         max="{{ today()->toDateString() }}" aria-label="From date">
+  <span class="muted-cell" aria-hidden="true">–</span>
+  <input type="date" name="to" value="{{ $to->toDateString() }}"
+         max="{{ today()->toDateString() }}" aria-label="To date">
+</div>
       <select class="select" name="department" aria-label="Department">
         <option value="">Department: All</option>
         @foreach ($departments as $id => $deptName)
@@ -93,13 +113,20 @@
     </form>
 
     <h2 id="records-title">Daily records</h2>
-    <p>{{ $day->format('l, F j, Y') }} · Times in local timezone</p>
-
+<p>
+  @if ($multiDay)
+    {{ $from->format('F j, Y') }} – {{ $to->format('F j, Y') }}
+  @else
+    {{ $to->format('l, F j, Y') }}
+  @endif
+  · Times in local timezone
+</p>
     <div class="table-scroll" style="margin-top: 18px;">
       <table aria-label="Attendance records">
         <thead class="thead-bg">
           <tr>
             <th scope="col">Employee</th>
+            @if ($multiDay)<th scope="col">Date</th>@endif
             <th scope="col">Department</th>
             <th scope="col">Clock in</th>
             <th scope="col">Clock out</th>
@@ -120,6 +147,9 @@
             @endphp
             <tr>
               <td class="name-cell">{{ $row['name'] }}</td>
+              @if ($multiDay)
+              <td class="muted-cell">{{ $row['date']->format('M j, Y') }}</td>
+              @endif
               <td class="muted-cell">{{ $row['department'] }}</td>
               <td class="muted-cell">{{ $row['clockIn']?->format('h:i A') ?? '—' }}</td>
               <td class="muted-cell">{{ $row['clockOut']?->format('h:i A') ?? '—' }}</td>
@@ -128,9 +158,10 @@
             </tr>
           @empty
             <tr>
-              <td colspan="6" class="muted-cell" style="text-align:center; padding: 40px 10px;">
-                No attendance records match these filters.
-              </td>
+              <td colspan="{{ $multiDay ? 7 : 6 }}"  class="muted-cell" style="text-align:center; padding: 40px 10px;">
+                    No attendance records match these filters.
+           
+             </td>
             </tr>
           @endforelse
         </tbody>

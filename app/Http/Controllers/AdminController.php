@@ -48,11 +48,22 @@ class AdminController extends Controller
             return redirect('/login');
         }
     // Read the filter from url
-    //The day to show default to today, and never go past today
-    $day = $this->parseDate($request->query('date')) ?? today();
-    if ($day->gt(today())) {
-        $day = today();
-    }
+// "to" date: default to today, and never go past today
+$to = $this->parseDate($request->query('to')) ?? today();
+if ($to->gt(today())) {
+    $to = today();
+}
+
+// "from" date: default to the same day as "to"
+$from = $this->parseDate($request->query('from')) ?? $to->copy();
+if ($from->gt($to)) {
+    $from = $to->copy();
+}
+
+// Limit the range to 31 days so the page stays fast
+if ($from->diffInDays($to, true) > 30) {
+    $from = $to->copy()->subDays(30);
+}
 
     // The search box and department dropdown
     $search = trim((string) $request->query('q', '')); 
@@ -64,8 +75,7 @@ class AdminController extends Controller
     $departments = Department::orderBY('departmentName')->pluck('departmentName', 'departmentID');
 
     // build the attendance rows for that day
-    $records = $this->buildRecords($day, $day, $search, $departmentID, $departments);
-
+    $records = $this->buildRecords($from, $to, $search, $departmentID, $departments);
     // Calculate the 4 cards at the top
     $stats = $this->buildStats($records);
     // Apply the status dropdown AFTER the stats, so the top cards still count everyone
@@ -80,8 +90,10 @@ class AdminController extends Controller
         'records' => $records,
         'stats' => $stats,
         'departments' => $departments,
-        'day' => $day,
-        'search' => $search,
+        'from'     => $from,
+        'to'       => $to,
+        'multiDay' => !$from->isSameDay($to), // true when more than one day is selected
+        'search' => $search,        
         'departmentID' => $departmentID,
         'statusFilter' => $statusFilter,
         'statuses'     => ['Present', 'Late', 'On leave', 'Absent'],
