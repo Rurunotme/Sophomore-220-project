@@ -2,7 +2,6 @@
 @extends('layouts.admin')
 
 @php
-    
     $processUrl = $processUrl ?? null;
     $exportUrl = $exportUrl ?? null;
     $reviewUrl = $reviewUrl ?? null;
@@ -228,7 +227,15 @@
         <header class="card-heading panel-header">
             <div class="panel-heading">
                 <h2 id="payroll-heading">{{ $payrollTitle }}</h2>
-                <span class="badge badge-primary">Ready for review</span>
+                @if($isProcessed ?? false)
+                    <span class="badge badge-success">Processed</span>
+                @elseif(collect($employees)->contains('status', 'Paid'))
+                    <span class="badge">Partially processed</span>
+                @elseif(count($employees) > 0)
+                    <span class="badge badge-primary">Ready for review</span>
+                @else
+                    <span class="badge">No entries</span>
+                @endif
             </div>
 
             @if($exportUrl)
