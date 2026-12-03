@@ -36,8 +36,8 @@ class AdminController extends Controller
         $netEmployeeChange = $newEmployees - $leavingEmployees;
         
         $presentToday = EmployeeTimePunch::join('employees', 'employee_time_punches.employeeID', '=', 'employees.employeeID')
-        ->where('employee_time_punches.punchIN', '>=', today())
-        ->where('employee_time_punches.punchIN', '<', today()->addDay())
+        ->where('employee_time_punches.punchIn', '>=', today())
+        ->where('employee_time_punches.punchIn', '<', today()->addDay())
         ->where('employees.roleID', '!=', 1)
         ->where('employees.isCurrentEmployee', true)
         ->distinct()
@@ -108,11 +108,11 @@ class AdminController extends Controller
         $startDate = today()->subDays(6);
 
         $dailyPunches = EmployeeTimePunch::join('employees', 'employee_time_punches.employeeID', '=', 'employees.employeeID')
-        ->where('employee_time_punches.punchIN', '>=', $startDate)
-        ->where('employee_time_punches.punchIN', '<', today()->addDay())
+        ->where('employee_time_punches.punchIn', '>=', $startDate)
+        ->where('employee_time_punches.punchIn', '<', today()->addDay())
         ->where('employees.roleID', '!=', 1)
         ->where('employees.isCurrentEmployee', true)
-        ->selectRaw('DATE(employee_time_punches.punchIN) as punch_date, COUNT(DISTINCT employee_time_punches.employeeID) as present_count')
+        ->selectRaw('DATE(employee_time_punches.punchIn) as punch_date, COUNT(DISTINCT employee_time_punches.employeeID) as present_count')
         ->groupBy('punch_date')
         ->pluck('present_count', 'punch_date');
 
@@ -224,12 +224,45 @@ class AdminController extends Controller
         return view('admin.employees', compact('user', 'employees', 'departments'));
     }
 
-    public function attendance(){
+    public function attendance(Request $request){
         if (!$user = $this->getAdminUser()) {
             return redirect('/login');
         }
 
-        return view('admin.attendance', compact('user'));
+        $filters = $request->validate([
+            'date' => ['nullable', 'date'],
+            'status' => ['nullable', 'in:all,clocked-in,clocked-out'],
+        ]);
+        $date = $filters['date'] ?? today()->toDateString();
+        $status = $filters['status'] ?? 'all';
+
+        $recordsQuery = EmployeeTimePunch::query()
+            ->join('employees', 'employee_time_punches.employeeID', '=', 'employees.employeeID')
+            ->leftJoin('departments', 'employees.departmentID', '=', 'departments.departmentID')
+            ->whereDate('employee_time_punches.punchIn', $date)
+            ->select(
+                'employee_time_punches.*',
+                'employees.name as employeeName',
+                'employees.email as employeeEmail',
+                'departments.departmentName'
+            );
+
+        if ($status === 'clocked-in') {
+            $recordsQuery->whereNull('employee_time_punches.punchout');
+        } elseif ($status === 'clocked-out') {
+            $recordsQuery->whereNotNull('employee_time_punches.punchout');
+        }
+
+        $records = $recordsQuery
+            ->orderByDesc('employee_time_punches.punchIn')
+            ->paginate(25)
+            ->withQueryString();
+
+        $clockedInCount = EmployeeTimePunch::whereDate('punchIn', $date)
+            ->whereNull('punchout')
+            ->count();
+
+        return view('admin.attendance', compact('user', 'records', 'date', 'status', 'clockedInCount'));
     }
 
     public function leaveRequests(){

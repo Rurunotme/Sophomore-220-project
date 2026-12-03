@@ -1076,7 +1076,12 @@
       }
 
       .site-header {
-        min-height: 76px;
+        min-height: unset;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 12px;
+        padding-top: 16px;
+        padding-bottom: 16px;
       }
 
       .brand {
@@ -1084,14 +1089,21 @@
       }
 
       .header-nav {
-        gap: 14px;
+        display: grid;
+        width: 100%;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px 12px;
       }
 
       .header-nav a:not(.button) {
-        display: none;
+        display: flex;
+        min-height: 36px;
+        align-items: center;
       }
 
       .header-nav .button {
+        grid-column: 1 / -1;
+        justify-self: start;
         min-height: 42px;
         padding: 0 14px;
       }
@@ -1281,7 +1293,7 @@
       <a href="#how-it-works">How it works</a>
       <a href="#for-your-team">For your team</a>
       <a href="{{ url('/login') }}">Sign in</a>
-      <a class="button button-primary" href="mailto:hello@employease.com?subject=Employease%20demo%20request&amp;body=Hi%20Employease%20team%2C%0A%0AI%27d%20like%20to%20book%20a%20product%20demo.">View Watch demo <span aria-hidden="true">&nbsp;→</span></a>
+      <a class="button button-primary" href="mailto:hello@employease.com?subject=Employease%20demo%20request&amp;body=Hi%20Employease%20team%2C%0A%0AI%27d%20like%20to%20book%20a%20product%20demo.">Watch Demo <span aria-hidden="true">&nbsp;→</span></a>
     </nav>
   </header>
 
@@ -1295,7 +1307,7 @@
             Your people, attendance, leave, and payroll. Finally working together in one thoughtful workspace.
           </p>
           <div class="hero-actions">
-            <a class="button button-primary" href="mailto:hello@employease.com?subject=Employease%20demo%20request&amp;body=Hi%20Employease%20team%2C%0A%0AI%27d%20like%20to%20book%20a%20product%20demo.">View Watch demo <span aria-hidden="true">&nbsp;→</span></a>
+            <a class="button button-primary" href="mailto:hello@employease.com?subject=Employease%20demo%20request&amp;body=Hi%20Employease%20team%2C%0A%0AI%27d%20like%20to%20book%20a%20product%20demo.">Watch Demo <span aria-hidden="true">&nbsp;→</span></a>
             <a class="button button-secondary" href="#platform" aria-label="Explore the Employease platform">Explore the platform</a>
           </div>
           <p class="hero-note">Less admin. More time for your people.</p>
@@ -1472,7 +1484,7 @@
           <p>Make room for what matters most: your people.</p>
           <p class="cta-note">One home for your people, from the first day to every payday.</p>
         </div>
-        <a class="button button-primary" href="mailto:hello@employease.com?subject=Employease%20demo%20request&amp;body=Hi%20Employease%20team%2C%0A%0AI%27d%20like%20to%20book%20a%20product%20demo.">View Watch demo <span aria-hidden="true">&nbsp;→</span></a>
+        <a class="button button-primary" href="mailto:hello@employease.com?subject=Employease%20demo%20request&amp;body=Hi%20Employease%20team%2C%0A%0AI%27d%20like%20to%20book%20a%20product%20demo.">Watch Demo <span aria-hidden="true">&nbsp;→</span></a>
       </div>
     </section>
   </main>

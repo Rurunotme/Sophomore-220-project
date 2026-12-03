@@ -30,6 +30,8 @@ Route::prefix('admin')->name('admin.')->middleware(['auth'])->group(function () 
 Route::prefix('employee')->name('employee.')->middleware(['auth'])->group(function () {
     Route::get('/workspace', [EmployeeController::class, 'workspace'])->name('workspace');
     Route::get('/attendance', [EmployeeController::class, 'attendance'])->name('attendance');
+    Route::post('/attendance/clock-in', [EmployeeController::class, 'clockIn'])->name('attendance.clock-in');
+    Route::post('/attendance/clock-out', [EmployeeController::class, 'clockOut'])->name('attendance.clock-out');
     Route::get('/payslips', [EmployeeController::class, 'payslips'])->name('payslips');
     Route::get('/leave', [EmployeeController::class, 'leave'])->name('leave');
     Route::post('/leave', [EmployeeController::class, 'storeLeaveRequest'])->name('leave.store');

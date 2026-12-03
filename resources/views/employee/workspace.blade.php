@@ -4,6 +4,12 @@
 @section('heading', 'Good morning, ' . explode(' ', trim($user->name))[0])
 @section('description', 'Your workday, without the busywork.')
 
+@push('styles')
+  <style>
+    .clock-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+  </style>
+@endpush
+
 @section('content')
   <div class="portal-grid">
     <div class="stack">
@@ -15,16 +21,31 @@
 
         <div class="clock-row">
           <div>
-            <strong class="clock-value">01:48:12</strong>
-            <p>Clocked in at 09:05 AM · Local time</p>
+            <strong class="clock-value">{{ $activePunch ? 'Clocked in' : 'Clocked out' }}</strong>
+            @if ($activePunch)
+              <p>Since {{ $activePunch->punchIn->format('g:i A') }} · Current shift {{ $activePunch->duration }}</p>
+            @else
+              <p>You do not have an active shift.</p>
+            @endif
           </div>
-          <a class="button button-primary" href="{{ route('employee.attendance') }}">
-            View attendance
-          </a>
+          <div class="clock-actions">
+            @if ($activePunch)
+              <form method="POST" action="{{ route('employee.attendance.clock-out') }}">
+                @csrf
+                <button class="button button-primary" type="submit">Clock out</button>
+              </form>
+            @else
+              <form method="POST" action="{{ route('employee.attendance.clock-in') }}">
+                @csrf
+                <button class="button button-primary" type="submit">Clock in</button>
+              </form>
+            @endif
+            <a class="button" href="{{ route('employee.attendance') }}">View attendance</a>
+          </div>
         </div>
 
         <div class="card-footer">
-          <p>Illustrative workday snapshot. Live tracking can be connected here.</p>
+          <p>Clock in when your shift starts and clock out when it ends.</p>
         </div>
       </section>
 
@@ -48,18 +69,18 @@
               </tr>
             </thead>
             <tbody>
-              <tr>
-                <td>Nov 9, 2026</td>
-                <td>09:00 AM</td>
-                <td>05:30 PM</td>
-                <td>8h 30m</td>
-              </tr>
-              <tr>
-                <td>Nov 6, 2026</td>
-                <td>08:58 AM</td>
-                <td>05:28 PM</td>
-                <td>8h 30m</td>
-              </tr>
+              @forelse ($recentAttendanceRecords as $record)
+                <tr>
+                  <td>{{ $record->punchIn->format('M j, Y') }}</td>
+                  <td>{{ $record->punchIn->format('g:i A') }}</td>
+                  <td>{{ $record->punchout?->format('g:i A') ?? 'In progress' }}</td>
+                  <td>{{ $record->duration }}</td>
+                </tr>
+              @empty
+                <tr>
+                  <td colspan="4">No attendance records yet.</td>
+                </tr>
+              @endforelse
             </tbody>
           </table>
         </div>

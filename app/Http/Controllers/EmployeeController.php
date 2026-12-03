@@ -2,7 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Employee;
 use App\Models\LeaveRequest;
+use App\Models\EmployeeTimePunch;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -23,6 +26,14 @@ class EmployeeController extends Controller
             return redirect('/login');
         }
 
+        $activePunch = EmployeeTimePunch::where('employeeID', $user->employeeID)
+            ->whereNull('punchout')
+            ->orderByDesc('punchID')
+            ->first();
+        $recentAttendanceRecords = EmployeeTimePunch::where('employeeID', $user->employeeID)
+            ->orderByDesc('punchIn')
+            ->limit(2)
+            ->get();
         $leaveRequests = LeaveRequest::where('employeeID', $user->employeeID)
             ->orderByDesc('requestID')
             ->limit(2)
@@ -31,7 +42,13 @@ class EmployeeController extends Controller
             ->where('status', 'Pending')
             ->count();
 
-        return view('employee.workspace', compact('user', 'leaveRequests', 'pendingLeaveCount'));
+        return view('employee.workspace', compact(
+            'user',
+            'activePunch',
+            'recentAttendanceRecords',
+            'leaveRequests',
+            'pendingLeaveCount'
+        ));
     }
 
     public function attendance(){
@@ -39,7 +56,79 @@ class EmployeeController extends Controller
             return redirect('/login');
         }
 
-        return view('employee.attendance', compact('user'));
+        $activePunch = EmployeeTimePunch::where('employeeID', $user->employeeID)
+            ->whereNull('punchout')
+            ->orderByDesc('punchID')
+            ->first();
+        $attendanceRecords = EmployeeTimePunch::where('employeeID', $user->employeeID)
+            ->orderByDesc('punchIn')
+            ->paginate(25);
+
+        return view('employee.attendance', compact('user', 'activePunch', 'attendanceRecords'));
+    }
+
+    public function clockIn()
+    {
+        if (!$user = $this->getEmployeeUser()) {
+            return redirect('/login');
+        }
+
+        $clockedIn = DB::transaction(function () use ($user) {
+            Employee::whereKey($user->employeeID)->lockForUpdate()->firstOrFail();
+
+            $activePunchExists = EmployeeTimePunch::where('employeeID', $user->employeeID)
+                ->whereNull('punchout')
+                ->exists();
+
+            if ($activePunchExists) {
+                return false;
+            }
+
+            EmployeeTimePunch::create([
+                'employeeID' => $user->employeeID,
+                'punchIn' => now(),
+            ]);
+
+            return true;
+        });
+
+        if (!$clockedIn) {
+            return redirect()->route('employee.attendance')->with('error', 'You are already clocked in.');
+        }
+
+        return redirect()->route('employee.attendance')->with('status', 'Clocked in successfully.');
+    }
+
+    public function clockOut()
+    {
+        if (!$user = $this->getEmployeeUser()) {
+            return redirect('/login');
+        }
+
+        $clockedOut = DB::transaction(function () use ($user) {
+            Employee::whereKey($user->employeeID)->lockForUpdate()->firstOrFail();
+
+            $activePunch = EmployeeTimePunch::where('employeeID', $user->employeeID)
+                ->whereNull('punchout')
+                ->orderByDesc('punchID')
+                ->lockForUpdate()
+                ->first();
+
+            if (!$activePunch) {
+                return false;
+            }
+
+            $activePunch->punchout = now();
+            $activePunch->save();
+
+            return true;
+        });
+
+        if (!$clockedOut) {
+            return redirect()->route('employee.attendance')->with('error', 'You are not currently clocked in.');
+        }
+
+        return redirect()->route('employee.attendance')->with('status', 'Clocked out successfully.');
     }
 
     public function payslips(){
