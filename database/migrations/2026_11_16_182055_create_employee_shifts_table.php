@@ -19,26 +19,7 @@ return new class extends Migration
             $table->datetime('endTime');
         });
 
-        if (DB::getDriverName() === 'sqlite') {
-            DB::unprepared("
-                CREATE TRIGGER employee_shifts_check_times_insert
-                BEFORE INSERT ON employee_shifts
-                WHEN NEW.endTime <= NEW.startTime
-                BEGIN
-                    SELECT RAISE(ABORT, 'endTime must be after startTime');
-                END
-            ");
-            DB::unprepared("
-                CREATE TRIGGER employee_shifts_check_times_update
-                BEFORE UPDATE ON employee_shifts
-                WHEN NEW.endTime <= NEW.startTime
-                BEGIN
-                    SELECT RAISE(ABORT, 'endTime must be after startTime');
-                END
-            ");
-        } else {
-            DB::statement('ALTER TABLE employee_shifts ADD CONSTRAINT chk_shift_times CHECK (endTime > startTime)');
-        }
+        DB::statement('ALTER TABLE employee_shifts ADD CONSTRAINT chk_shift_times CHECK (endTime > startTime)');
     }
 
     /**
