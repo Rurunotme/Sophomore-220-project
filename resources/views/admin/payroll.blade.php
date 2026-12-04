@@ -280,10 +280,30 @@
                 @forelse($employees as $employee)
                     <tr>
                         <td class="employee-name">
-                            {{ $employee['name'] }}
-                            @if(!($employee['is_active'] ?? true))
-                                <small>Inactive since {{ $employee['inactive_on'] }}</small>
-                            @endif
+                            <div class="profile">
+                                @if(!empty($employee['employee_id']))
+                                    <img
+                                        class="avatar"
+                                        src="{{ route('employee.picture', $employee['employee_id']) }}"
+                                        alt=""
+                                        onerror="this.hidden = true; this.nextElementSibling.hidden = false;"
+                                    >
+                                    <span class="avatar" aria-hidden="true" hidden>
+                                        {{ strtoupper(substr($employee['name'], 0, 1)) }}
+                                    </span>
+                                @else
+                                    <span class="avatar" aria-hidden="true">
+                                        {{ strtoupper(substr($employee['name'], 0, 1)) }}
+                                    </span>
+                                @endif
+
+                                <div>
+                                    {{ $employee['name'] }}
+                                    @if(!($employee['is_active'] ?? true))
+                                        <small>Inactive since {{ $employee['inactive_on'] }}</small>
+                                    @endif
+                                </div>
+                            </div>
                         </td>
                         <td>
                             ${{ number_format($employee['base_salary'], 2) }}
