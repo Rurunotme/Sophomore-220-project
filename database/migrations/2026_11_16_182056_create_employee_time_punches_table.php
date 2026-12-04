@@ -19,7 +19,26 @@ return new class extends Migration
             $table->datetime('punchout')->nullable();
         });
 
-        DB::statement('ALTER TABLE employee_time_punches ADD CONSTRAINT chk_punch_times CHECK (punchout IS NULL OR punchout > punchIn)');
+        if (DB::getDriverName() === 'sqlite') {
+            DB::unprepared("
+                CREATE TRIGGER employee_time_punches_check_times_insert
+                BEFORE INSERT ON employee_time_punches
+                WHEN NEW.punchout IS NOT NULL AND NEW.punchout <= NEW.punchIn
+                BEGIN
+                    SELECT RAISE(ABORT, 'punchout must be after punchIn');
+                END
+            ");
+            DB::unprepared("
+                CREATE TRIGGER employee_time_punches_check_times_update
+                BEFORE UPDATE ON employee_time_punches
+                WHEN NEW.punchout IS NOT NULL AND NEW.punchout <= NEW.punchIn
+                BEGIN
+                    SELECT RAISE(ABORT, 'punchout must be after punchIn');
+                END
+            ");
+        } else {
+            DB::statement('ALTER TABLE employee_time_punches ADD CONSTRAINT chk_punch_times CHECK (punchout IS NULL OR punchout > punchIn)');
+        }
     }
 
     /**
