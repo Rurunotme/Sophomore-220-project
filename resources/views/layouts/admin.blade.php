@@ -134,6 +134,10 @@
       display: flex;
       align-items: center;
       gap: 10px;
+    }
+
+    /* Sidebar-only spacing, divider, and mobile hide */
+    .sidebar .profile {
       margin-top: auto;
       padding: 20px 8px 0;
       border-top: 1px solid var(--border);
@@ -150,6 +154,10 @@
       color: var(--primary);
       font-size: 11px;
       font-weight: 700;
+    }
+
+    img.avatar {
+      object-fit: cover;
     }
 
     .profile strong { display: block; font-size: 12px; }
