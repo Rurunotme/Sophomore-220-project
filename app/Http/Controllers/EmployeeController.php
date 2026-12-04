@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\LeaveRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -23,15 +22,7 @@ class EmployeeController extends Controller
             return redirect('/login');
         }
 
-        $leaveRequests = LeaveRequest::where('employeeID', $user->employeeID)
-            ->orderByDesc('requestID')
-            ->limit(2)
-            ->get();
-        $pendingLeaveCount = LeaveRequest::where('employeeID', $user->employeeID)
-            ->where('status', 'Pending')
-            ->count();
-
-        return view('employee.workspace', compact('user', 'leaveRequests', 'pendingLeaveCount'));
+        return view('employee.workspace', compact('user'));
     }
 
     public function attendance(){
@@ -55,36 +46,7 @@ class EmployeeController extends Controller
             return redirect('/login');
         }
 
-        $leaveRequests = LeaveRequest::where('employeeID', $user->employeeID)
-            ->orderByDesc('requestID')
-            ->get();
-
-        return view('employee.leave', compact('user', 'leaveRequests'));
-    }
-
-    public function storeLeaveRequest(Request $request)
-    {
-        if (!$user = $this->getEmployeeUser()) {
-            return redirect('/login');
-        }
-
-        $validated = $request->validate([
-            'leave_type' => ['required', 'in:Annual,Sick,Personal,Other'],
-            'leave_date' => ['required', 'date', 'after_or_equal:today'],
-            'return_date' => ['required', 'date', 'after:leave_date'],
-            'reason' => ['required', 'string', 'max:2000'],
-        ]);
-
-        LeaveRequest::create([
-            'employeeID' => $user->employeeID,
-            'leaveType' => $validated['leave_type'],
-            'reason' => $validated['reason'],
-            'status' => 'Pending',
-            'leaveDate' => $validated['leave_date'],
-            'returnDate' => $validated['return_date'],
-        ]);
-
-        return redirect()->route('employee.leave')->with('status', 'Your leave request was submitted.');
+        return view('employee.leave', compact('user'));
     }
 
     public function salaryChanges(){

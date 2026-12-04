@@ -14,6 +14,8 @@ class Employee extends Authenticatable
 
     protected $primaryKey = 'employeeID';
 
+    public $timestamps = false;
+
     protected $fillable = [
         'name',
         'password',

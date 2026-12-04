@@ -43,26 +43,5 @@ class DatabaseSeeder extends Seeder
                 'roleID' => $role->roleID,
             ]
         );
-
-        $employeeRole = Role::firstOrCreate(
-            ['title' => 'Employee'],
-            [
-                'salary' => 50000.00,
-                'isSalary' => true,
-                'overtimeRate' => null,
-                'regHoursPerWeek' => 40,
-            ]
-        );
-
-        Employee::firstOrCreate(
-            ['email' => 'employee@example.com'],
-            [
-                'name' => 'Demo Employee',
-                'password' => Hash::make('password'),
-                'phone' => '7175550101',
-                'departmentID' => $department->departmentID,
-                'roleID' => $employeeRole->roleID,
-            ]
-        );
     }
 }

@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class EmployeePaycheck extends Model
 {
-    protected $table = 'employee_paychecks';
+    protected $table = 'employee_paycheck';
 
     protected $primaryKey = 'paycheckID';
 

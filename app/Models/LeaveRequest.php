@@ -10,18 +10,9 @@ class LeaveRequest extends Model
     public $timestamps = false;
     protected $fillable = [
     'employeeID',
-    'leaveType',
     'reason',
     'status',
     'leaveDate',
     'returnDate',
 ];
-
-    protected function casts(): array
-    {
-        return [
-            'leaveDate' => 'date',
-            'returnDate' => 'date',
-        ];
-    }
 }

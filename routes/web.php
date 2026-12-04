@@ -33,13 +33,8 @@ Route::prefix('employee')->name('employee.')->middleware(['auth'])->group(functi
     Route::get('/attendance', [EmployeeController::class, 'attendance'])->name('attendance');
     Route::get('/payslips', [EmployeeController::class, 'payslips'])->name('payslips');
     Route::get('/leave', [EmployeeController::class, 'leave'])->name('leave');
-    Route::post('/leave', [EmployeeController::class, 'storeLeaveRequest'])->name('leave.store');
     Route::get('/salary-changes', [EmployeeController::class, 'salaryChanges'])->name('salary-changes');
 });
-
-Route::patch('/admin/leave-requests/{requestID}', [AdminController::class, 'updateLeaveRequest'])
-    ->middleware(['auth'])
-    ->name('admin.leave-requests.update');
 
 Route::get('/employees/{employeeID}/picture', function ($employeeID) {
     $pic = ProfilePicture::findOrFail($employeeID);
