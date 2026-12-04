@@ -134,6 +134,9 @@
       display: flex;
       align-items: center;
       gap: 10px;
+    }
+
+    .sidebar .profile {
       margin-top: auto;
       padding: 20px 8px 0;
       border-top: 1px solid var(--border);
@@ -150,6 +153,10 @@
       color: var(--primary);
       font-size: 11px;
       font-weight: 700;
+    }
+
+    img.avatar {
+      object-fit: cover;
     }
 
     .profile strong { display: block; font-size: 12px; }
@@ -418,7 +425,7 @@
       .nav-label { margin-top: 24px; }
       .navigation { display: flex; overflow-x: auto; margin-top: 12px; }
       .nav-link { flex-shrink: 0; }
-      .profile { display: none; }
+      .sidebar .profile { display: none; }
       .topbar { min-height: 56px; padding: 12px 20px; }
       main { padding: 24px 16px; }
       .stats-grid { gap: 12px; }
