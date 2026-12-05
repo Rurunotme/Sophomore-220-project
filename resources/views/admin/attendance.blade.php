@@ -2,6 +2,10 @@
 
 @section('title', 'Attendance')
 @section('description', 'Track attendance and working hours.')
+@section('actions')
+  <a class="button"
+     href="{{ route('admin.attendance.export', request()->query()) }}">Export CSV</a>
+@endsection
 
 {{-- Page-specific styles. The layout already provides .card, .stats-grid, table, etc. --}}
 @push('styles')
@@ -53,9 +57,40 @@
   .name-cell { font-weight: 500; }
   .muted-cell { color: var(--muted); }
 
+  .pagination-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 14px;
+  }
+  .pagination-buttons {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .page-btn {
+    display: inline-flex;
+    align-items: center;
+    min-height: 34px;
+    padding: 0 12px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: #fff;
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 500;
+    text-decoration: none;
+  }
+  .page-btn.is-disabled {
+    opacity: 0.45;
+    pointer-events: none;
+  }
   @media (max-width: 720px) {
     .filters { grid-template-columns: minmax(0, 1fr); }
   }
+
 </style>
 @endpush
 
@@ -170,9 +205,29 @@
 
     <div style="margin-top: 24px;">
       <p>Total hours are calculated automatically after clock-out.</p>
-      <p style="margin-top: 14px;">
-        Showing {{ $records->count() }} {{ \Illuminate\Support\Str::plural('record', $records->count()) }}
-      </p>
+      <div class="pagination-bar">
+        <p class="muted-cell" style="margin: 0;">
+          @if ($records->total() > 0)
+            Showing {{ $records->firstItem() }}–{{ $records->lastItem() }} of {{ $records->total() }} {{ \Illuminate\Support\Str::plural('record', $records->total()) }}
+          @else
+            Showing 0 records
+          @endif
+        </p>
+
+        @if ($records->hasPages())
+          <div class="pagination-buttons">
+            <a class="page-btn {{ $records->onFirstPage() ? 'is-disabled' : '' }}"
+               href="{{ $records->previousPageUrl() ?? '#' }}"
+               aria-disabled="{{ $records->onFirstPage() ? 'true' : 'false' }}">Previous</a>
+            <span class="muted-cell" style="font-size: 12px;">
+              Page {{ $records->currentPage() }} of {{ $records->lastPage() }}
+            </span>
+            <a class="page-btn {{ $records->hasMorePages() ? '' : 'is-disabled' }}"
+               href="{{ $records->nextPageUrl() ?? '#' }}"
+               aria-disabled="{{ $records->hasMorePages() ? 'false' : 'true' }}">Next</a>
+          </div>
+        @endif
+      </div>
     </div>
   </section>
 @endsection

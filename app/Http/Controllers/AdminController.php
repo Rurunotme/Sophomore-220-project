@@ -12,6 +12,7 @@ use App\Models\EmployeeTimePunch;
 use Carbon\Carbon;// Laravel's date/time tool
 use Illuminate\Pagination\LengthAwarePaginator; // splits the table into pages
 use App\Models\EmployeePaycheck;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 
 class AdminController extends Controller
@@ -232,42 +233,26 @@ class AdminController extends Controller
     if (!$user = $this->getAdminUser()) {
             return redirect('/login');
         }
-    // Read the filter from url
-// "to" date: default to today, and never go past today
-$to = $this->parseDate($request->query('to')) ?? today();
-if ($to->gt(today())) {
-    $to = today();
-}
+        
+        $filters = $this->resolveAttendanceFilters($request);
+        $departments = Department::orderBy('departmentName')->pluck('departmentName', 'departmentID');
+        
+        [$stats, $filteredRecords] = $this->getFilteredAttendanceRecords($filters, $departments);
+        $currentPage = LengthAwarePaginator::resolveCurrentPage();
+        $pageItems = $filteredRecords
+            ->slice(($currentPage - 1) * self::PER_PAGE, self::PER_PAGE)
+            ->values();
 
-// "from" date: default to the same day as "to"
-$from = $this->parseDate($request->query('from')) ?? $to->copy();
-if ($from->gt($to)) {
-    $from = $to->copy();
-}
-
-// Limit the range to 31 days so the page stays fast
-if ($from->diffInDays($to, true) > 30) {
-    $from = $to->copy()->subDays(30);
-}
-
-    // The search box and department dropdown
-    $search = trim((string) $request->query('q', '')); 
-    $departmentID = $request->query('department');
-    $statusFilter = $request->query('status'); // Present / Late / On leave / Absent
-
-
-    // List of departments for the dropdown: [id => name]
-    $departments = Department::orderBY('departmentName')->pluck('departmentName', 'departmentID');
-
-    // build the attendance rows for that day
-    $records = $this->buildRecords($from, $to, $search, $departmentID, $departments);
-    // Calculate the 4 cards at the top
-    $stats = $this->buildStats($records);
-    // Apply the status dropdown AFTER the stats, so the top cards still count everyone
-    if ($statusFilter) {
-    $records = $records->where('status', $statusFilter)->values();
-}
-    
+        $records = new LengthAwarePaginator(
+            $pageItems,
+            $filteredRecords->count(),
+            self::PER_PAGE,
+            $currentPage,
+            [
+                'path' => $request->url(),
+                'query' => $request->query(),
+            ]
+        );
 
     // Send everything to the page 
     return view('admin.attendance', [
@@ -275,14 +260,111 @@ if ($from->diffInDays($to, true) > 30) {
         'records' => $records,
         'stats' => $stats,
         'departments' => $departments,
-        'from'     => $from,
-        'to'       => $to,
-        'multiDay' => !$from->isSameDay($to), // true when more than one day is selected
-        'search' => $search,        
-        'departmentID' => $departmentID,
-        'statusFilter' => $statusFilter,
+        'from'     => $filters['from'],
+        'to'       => $filters['to'],
+        'multiDay' => !$filters['from']->isSameDay($filters['to']),
+        'search' => $filters['search'],        
+        'departmentID' => $filters['departmentID'],
+        'statusFilter' => $filters['statusFilter'],
         'statuses'     => ['Present', 'Late', 'On leave', 'Absent'],
     ]);
+    }
+public function exportAttendance(Request $request): StreamedResponse
+    {
+        if (!$this->getAdminUser()) {
+            abort(403);
+        }
+
+        $filters = $this->resolveAttendanceFilters($request);
+        $departments = Department::orderBy('departmentName')->pluck('departmentName', 'departmentID');
+        [, $filteredRecords] = $this->getFilteredAttendanceRecords($filters, $departments);
+
+        $filename = 'attendance_' . $filters['from']->format('Ymd') . '_to_' . $filters['to']->format('Ymd') . '.csv';
+
+        return response()->streamDownload(function () use ($filteredRecords) {
+            $out = fopen('php://output', 'w');
+            fputcsv($out, ['Employee', 'Date', 'Department', 'Clock in', 'Clock out', 'Total hours', 'Status']);
+
+            foreach ($filteredRecords as $row) {
+                fputcsv($out, [
+                    $this->sanitizeCsvCell((string) $row['name']),
+                    $this->sanitizeCsvCell($row['date']->toDateString()),
+                    $this->sanitizeCsvCell((string) $row['department']),
+                    $this->sanitizeCsvCell($row['clockIn']?->format('H:i') ?? ''),
+                    $this->sanitizeCsvCell($row['clockOut']?->format('H:i') ?? ''),
+                    $this->sanitizeCsvCell((string) $row['hours']),
+                    $this->sanitizeCsvCell((string) $row['status']),
+                ]);
+            }
+
+            fclose($out);
+        }, $filename, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
+    }
+
+    private function resolveAttendanceFilters(Request $request): array
+    {
+        // "to" date: default to today, and never go past today
+        $to = $this->parseDate($request->query('to')) ?? today();
+        if ($to->gt(today())) {
+            $to = today();
+        }
+
+        // "from" date: default to the same day as "to"
+        $from = $this->parseDate($request->query('from')) ?? $to->copy();
+        if ($from->gt($to)) {
+            $from = $to->copy();
+        }
+
+        // Limit the range to 31 days so the page stays fast
+        if ($from->diffInDays($to, true) > 30) {
+            $from = $to->copy()->subDays(30);
+        }
+
+        $search = trim((string) $request->query('q', ''));
+        $departmentID = $request->query('department');
+        $allowedStatuses = ['Present', 'Late', 'On leave', 'Absent'];
+        $statusFilter = in_array($request->query('status'), $allowedStatuses, true)
+            ? $request->query('status')
+            : null;
+
+        return [
+            'from' => $from,
+            'to' => $to,
+            'search' => $search,
+            'departmentID' => $departmentID,
+            'statusFilter' => $statusFilter,
+        ];
+    }
+
+    private function getFilteredAttendanceRecords(array $filters, $departments): array
+    {
+        $allRecords = $this->buildRecords(
+            $filters['from'],
+            $filters['to'],
+            $filters['search'],
+            $filters['departmentID'],
+            $departments
+        );
+
+        // Calculate the 4 cards before status filtering so top stats reflect everyone in scope
+        $stats = $this->buildStats($allRecords);
+
+        $filteredRecords = $filters['statusFilter']
+            ? $allRecords->where('status', $filters['statusFilter'])->values()
+            : $allRecords->values();
+
+        return [$stats, $filteredRecords];
+    }
+
+    private function sanitizeCsvCell(string $value): string
+    {
+        if ($value !== '' && in_array($value[0], ['=', '+', '-', '@', "\t", "\r"], true)) {
+            return "'" . $value;
+        }
+
+        return $value;
     }
     // Turns "2026-11-16" from the URL into a date.
     // Returns null if it is empty or not a real date.

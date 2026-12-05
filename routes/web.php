@@ -22,10 +22,12 @@ Route::prefix('admin')->name('admin.')->middleware(['auth'])->group(function () 
     Route::get('/overview', [AdminController::class, 'overview'])->name('overview');
     Route::get('/employees', [AdminController::class, 'employees'])->name('employees');
     Route::get('/attendance', [AdminController::class, 'attendance'])->name('attendance');
+    Route::get('/attendance/export', [AdminController::class, 'exportAttendance'])->name('attendance.export');
     Route::get('/leave-requests', [AdminController::class, 'leaveRequests'])->name('leave-requests');
     Route::get('/payroll', [AdminController::class, 'payroll'])->name('payroll');
     Route::post('/payroll/process', [AdminController::class, 'processPayroll'])->name('payroll.process');
     Route::get('/payroll/paycheck/{paycheckID}/pdf', [AdminController::class, 'paycheckPdf'])->name('payroll.pdf');
+    Route::post('/employees/{employeeID}/profile', [AdminController::class, 'uploadProfile'])->name('employees.upload-profile');
 });
 
 Route::prefix('employee')->name('employee.')->middleware(['auth'])->group(function () {
