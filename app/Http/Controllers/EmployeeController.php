@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
+use App\Models\LeaveRequest;
 use App\Models\Department;
 use App\Models\Employee;
 use App\Models\EmployeePaycheck;
@@ -284,13 +285,136 @@ class EmployeeController extends Controller
         ];
     }
 
+    private function formatLeaveRequest(object $leave): array
+    {
+        $start = Carbon::parse($leave->leaveDate)->startOfDay();
+        $return = Carbon::parse($leave->returnDate)->startOfDay();
+        $days = max(1, (int) $start->diffInDays($return));
+
+        if ($start->isSameDay($return)) {
+            $dateRange = $start->format('M j, Y');
+        } elseif ($start->year === $return->year && $start->month === $return->month) {
+            $dateRange = $start->format('M j') . '–' . $return->format('j, Y');
+        } elseif ($start->year === $return->year) {
+            $dateRange = $start->format('M j') . ' – ' . $return->format('M j, Y');
+        } else {
+            $dateRange = $start->format('M j, Y') . ' – ' . $return->format('M j, Y');
+        }
+
+        $badgeClass = match ($leave->status) {
+            'Approved' => 'badge-success',
+            'Denied' => 'badge-denied',
+            default => 'badge-pending',
+        };
+
+        return [
+            'id' => $leave->requestID,
+            'reason' => $leave->reason,
+            'status' => $leave->status,
+            'badge_class' => $badgeClass,
+            'date_range' => $dateRange,
+            'leave_label' => $start->format('M j, Y'),
+            'return_label' => $return->format('M j, Y'),
+            'days' => $days,
+            'is_active' => $start->lte(today()) && ($return->gt(today()) || $start->isSameDay($return)),
+        ];
+    }
     public function leave(){
         if (!$user = $this->getEmployeeUser()) {
             return redirect('/login');
         }
 
-        return view('employee.leave', compact('user'));
+        $today = today()->toDateString();
+
+        $upcomingRequests = LeaveRequest::where('employeeID', $user->employeeID)
+            ->whereDate('returnDate', '>=', $today)
+            ->orderBy('leaveDate')
+            ->orderBy('requestID')
+            ->get()
+            ->map(fn ($leave) => $this->formatLeaveRequest($leave));
+
+        $pastRequests = LeaveRequest::where('employeeID', $user->employeeID)
+            ->whereDate('returnDate', '<', $today)
+            ->orderByDesc('leaveDate')
+            ->orderByDesc('requestID')
+            ->get()
+            ->map(fn ($leave) => $this->formatLeaveRequest($leave));
+
+        $counts = [
+            'upcoming' => $upcomingRequests->count(),
+            'pending' => $upcomingRequests->where('status', 'Pending')->count(),
+            'approved' => $upcomingRequests->where('status', 'Approved')->count(),
+        ];
+
+        return view('employee.leave', compact(
+            'user',
+            'upcomingRequests',
+            'pastRequests',
+            'counts'
+        ));
     }
+
+    public function storeLeave(Request $request)
+    {
+        if (!$user = $this->getEmployeeUser()) {
+            return redirect('/login');
+        }
+
+        $validated = $request->validate([
+            'leaveDate' => ['required', 'date', 'after_or_equal:today'],
+            'returnDate' => ['required', 'date', 'after_or_equal:leaveDate'],
+            'reason' => ['required', 'string', 'max:1000'],
+        ], [
+            'leaveDate.after_or_equal' => 'Leave start date must be today or later.',
+            'returnDate.after_or_equal' => 'Return date must be on or after the leave start date.',
+        ]);
+
+        // Match AdminController::onLeave() convention: leave covers [leaveDate, returnDate)
+        $newStart = Carbon::parse($validated['leaveDate'])->startOfDay();
+        $newReturn = Carbon::parse($validated['returnDate'])->startOfDay();
+        $newLastDayOff = $newReturn->gt($newStart)
+            ? $newReturn->copy()->subDay()
+            : $newStart->copy();
+
+        $hasOverlap = LeaveRequest::where('employeeID', $user->employeeID)
+            ->whereIn('status', ['Pending', 'Approved'])
+            ->whereDate('returnDate', '>=', $newStart->toDateString())
+            ->get()
+            ->contains(function ($existing) use ($newStart, $newLastDayOff) {
+                $existingStart = Carbon::parse($existing->leaveDate)->startOfDay();
+                $existingReturn = Carbon::parse($existing->returnDate)->startOfDay();
+                $existingLastDayOff = $existingReturn->gt($existingStart)
+                    ? $existingReturn->copy()->subDay()
+                    : $existingStart->copy();
+
+                return $newStart->lte($existingLastDayOff)
+                    && $newLastDayOff->gte($existingStart);
+            });
+
+        if ($hasOverlap) {
+            return redirect()
+                ->route('employee.leave')
+                ->withErrors([
+                    'leaveDate' => 'You already have a pending or approved leave request covering those dates.',
+                ])
+                ->withInput();
+        }
+
+        // Using insert() avoids $fillable and missing created_at/updated_at column issues
+        LeaveRequest::insert([
+            'employeeID' => $user->employeeID,
+            'reason' => trim($validated['reason']),
+            'status' => 'Pending',
+            'leaveDate' => $validated['leaveDate'],
+            'returnDate' => $validated['returnDate'],
+        ]);
+
+        return redirect()
+            ->route('employee.leave')
+            ->with('status', 'Leave request submitted and marked as Pending.');
+    }
+
+    
 
     public function salaryChanges(){
         if (!$user = $this->getEmployeeUser()) {
