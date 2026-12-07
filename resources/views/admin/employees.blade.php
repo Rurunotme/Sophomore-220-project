@@ -306,6 +306,168 @@
       border: 0;
     }
 
+    .employee-edit {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      padding: 0;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+
+    .employee-edit:hover {
+      border-color: var(--border);
+      background: var(--primary-light);
+      color: var(--primary);
+    }
+
+    .employee-edit-dialog {
+      width: min(440px, calc(100% - 32px));
+      padding: 0;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--surface);
+      color: var(--text);
+      box-shadow: 0 18px 44px rgba(32, 44, 70, 0.18);
+    }
+
+    .employee-edit-dialog::backdrop {
+      background: rgba(32, 44, 70, 0.4);
+    }
+
+    .employee-edit-form {
+      display: grid;
+      gap: 16px;
+      padding: 22px;
+    }
+
+    .employee-edit-header {
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .employee-radio-group {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      margin: 0;
+      padding: 0;
+      border: 0;
+    }
+
+    .employee-radio-group legend {
+      margin-bottom: 8px;
+      padding: 0;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    .employee-radio-option {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 12px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--surface);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+    }
+
+    .employee-radio-option input {
+      margin: 0;
+      accent-color: var(--primary);
+    }
+
+    .employee-radio-option:hover {
+      background: var(--background);
+    }
+
+    .employee-radio-option:has(input:checked) {
+      border-color: var(--primary);
+      background: var(--primary-light);
+      color: var(--primary);
+    }
+
+    .employee-inactive-note {
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--background);
+    }
+
+    .employee-edit-fieldset {
+      display: grid;
+      gap: 12px;
+      margin: 0;
+      padding: 0;
+      border: 0;
+    }
+
+    .employee-edit-fieldset:disabled {
+      opacity: 0.55;
+    }
+
+    .employee-field {
+      display: grid;
+      gap: 5px;
+    }
+
+    .employee-field label {
+      color: var(--text);
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    .employee-field input,
+    .employee-field .select {
+      box-sizing: border-box;
+      width: 100%;
+    }
+
+    .employee-field input {
+      min-height: 36px;
+      padding: 8px 14px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--surface);
+      color: var(--text);
+      font-size: 12px;
+    }
+
+    .employee-field input:disabled,
+    .employee-field .select:disabled {
+      background: var(--background);
+      color: var(--muted);
+      cursor: not-allowed;
+    }
+
+    .employee-edit-actions {
+      justify-content: flex-end;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+    }
+
+    .employee-edit-actions .button:hover {
+      background: var(--background);
+    }
+
+    .employee-edit-actions .button-primary:hover {
+      border-color: #5343e0;
+      background: #5343e0;
+    }
+
     @media (max-width: 680px) {
       .employee-filters {
         grid-template-columns: minmax(0, 1fr) minmax(120px, 0.6fr);
@@ -345,13 +507,13 @@
       const errorMessage = document.getElementById('employee-profile-error'); // message
       const saveProfileButton = document.getElementById('employee-profile-save'); // save profile
       const uploadForm = document.getElementById('uploadForm');
-
+      
       // Show error messages ----
       function showMessage(message) {
         errorMessage.textContent = message;
         errorMessage.hidden = false;
       }
-
+      
       document.querySelectorAll('.employee-avatar').forEach(function (profile) {
         profile.addEventListener('click', function () {
           clickedProfile = this; // profile clicked
@@ -378,7 +540,7 @@
         });
       });
 
-    // Event listener for checking image ----------------------------------------------
+      // Event listener for checking image ----------------------------------------------
       fileInput.addEventListener('change', function () {
         const file = fileInput.files[0]; // current file
         const maxProfileSize = 2 * 1024 * 1024; // max file size
@@ -467,7 +629,59 @@
           clickedProfile.innerHTML = originalProfile;
         }
         saveProfileButton.hidden = true;
+      });
+
+      // Edit Employee Profile --------------------------------------------------------------
+      const editDialog = document.getElementById('employee-edit-dialog');
+      const editForm = document.getElementById('employee-edit-form');
+      
+      if (editDialog && editForm) {
+        const activeRadio = document.getElementById('edit-status-active');
+        const inactiveRadio = document.getElementById('edit-status-inactive');
+        const fields = editForm.querySelector('[data-edit-fields]');
+        const inactiveNote = editForm.querySelector('[data-inactive-note]');
+
+        const nameInput = document.getElementById('edit-name');
+        const emailInput = document.getElementById('edit-email');
+        const phoneInput = document.getElementById('edit-phone');
+        const deptSelect = document.getElementById('edit-department');
+        const roleInput = document.getElementById('edit-role');
+        const cancelEditButton = editForm.querySelector('[data-close-edit-dialog], #employee-edit-cancel');
+
+        function syncEditableState() {
+          const isActive = activeRadio.checked;
+          if (fields) fields.disabled = !isActive;
+          if (inactiveNote) inactiveNote.hidden = isActive;
+        }
+
+        document.querySelectorAll('.employee-edit').forEach(function (button) {
+          button.addEventListener('click', function () {
+            editForm.action = button.dataset.uploadUrl || button.dataset.updateUrl || '';
+
+            if (nameInput) nameInput.value = button.dataset.employeeName || '';
+            if (emailInput) emailInput.value = button.dataset.employeeEmail || '';
+            if (phoneInput) phoneInput.value = button.dataset.employeePhone || '';
+            if (deptSelect) deptSelect.value = button.dataset.departmentId || '';
+            if (roleInput) roleInput.value = button.dataset.roleId || '';
+
+            const isActive = button.dataset.active === '1';
+            activeRadio.checked = isActive;
+            inactiveRadio.checked = !isActive;
+            syncEditableState();
+
+            editDialog.showModal();
+          });
         });
+
+        activeRadio.addEventListener('change', syncEditableState);
+        inactiveRadio.addEventListener('change', syncEditableState);
+
+        if (cancelEditButton) {
+          cancelEditButton.addEventListener('click', function () {
+            editDialog.close();
+          });
+        }
+      }
     });
   </script>
 
@@ -557,7 +771,22 @@
                   @endif
                 </td>
                 <td class="employee-joined">Not recorded</td>
-                <td class="employee-row-actions" aria-hidden="true">&#8226;&#8226;&#8226;</td>
+                <td class="employee-row-actions" aria-hidden="true">
+                  <button
+                    class="employee-edit"
+                    type="button"
+                    aria-label="Edit employee information for {{ $employee->name }}"
+                    data-upload-url="{{ route('admin.employees.edit-profile', $employee->employeeID) }}"
+                    data-employee-name="{{ $employee->name }}"
+                    data-employee-email="{{ $employee->email }}"
+                    data-employee-phone="{{ $employee->phone ?? '' }}"
+                    data-department-id="{{ $employee->departmentID ?? '' }}"
+                    data-role-id="{{ $employee->roleID ?? '' }}"
+                    data-active="{{ $employee->isCurrentEmployee ? '1' : '0' }}"
+                  >
+                    &#8226;&#8226;&#8226;
+                  </button>
+                </td>
               </tr>
             @endforeach
           </tbody>
@@ -597,29 +826,100 @@
     @endif
     </div>
     <dialog class="employee-profile-dialog" id="employee-profile-dialog" aria-labelledby="employee-profile-title">
-    <form id="uploadForm" method="POST" enctype="multipart/form-data">
-    @csrf
-    <div class="employee-profile-modal">
-        <h2 id="employee-profile-title">Upload profile picture</h2>
-        <p class="name" id="employee-profile-name"></p>
-        <!-- Previewing profile ----------------------------- -->
-        <div class="employee-profile-preview">
-          <span id="employee-profile-initial" aria-hidden="true"></span>
-          <img id="employee-profile-image" alt="" hidden>
+      <form id="uploadForm" method="POST" enctype="multipart/form-data">
+        @csrf
+        <div class="employee-profile-modal">
+          <h2 id="employee-profile-title">Upload profile picture</h2>
+          <p class="name" id="employee-profile-name"></p>
+          <!-- Previewing profile ----------------------------- -->
+          <div class="employee-profile-preview">
+            <span id="employee-profile-initial" aria-hidden="true"></span>
+            <img id="employee-profile-image" alt="" hidden>
+          </div>
+          <!-- Upload profile ----------------------------- -->
+          <input
+            class="employee-profile-file"
+            id="employee-profile-file"
+            name="picture"
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+          >
+          <p class="employee-profile-error" id="employee-profile-error" role="status" aria-live="polite" hidden></p>
+          <button class="employee-profile-save" id="employee-profile-save" hidden=true type="button">Save as profile picture</button>
+          <button class="employee-profile-cancel" id="employee-profile-cancel" type="button">Cancel</button>
         </div>
-        <!-- Upload profile ----------------------------- -->
-        <input
-          class="employee-profile-file"
-          id="employee-profile-file"
-          name="picture"
-          type="file"
-          accept="image/jpeg,image/png,image/webp"
-        >
-        <p class="employee-profile-error" id="employee-profile-error" role="status" aria-live="polite" hidden></p>
-        <button class="employee-profile-save" id="employee-profile-save" hidden=true type="button">Save as profile picture</button>
-        <button class="employee-profile-cancel" id="employee-profile-cancel" type="button">Cancel</button>
-      </div>
-    </form>
+      </form>
+    </dialog>
+
+    <dialog class="employee-edit-dialog" id="employee-edit-dialog" aria-labelledby="employee-edit-title">
+      <form class="employee-edit-form" id="employee-edit-form" method="POST" action="">
+        @csrf
+
+        <div class="employee-edit-header">
+          <h2 id="employee-edit-title">Edit employee</h2>
+          <p id="employee-edit-subtitle"></p>
+        </div>
+
+        <fieldset class="employee-radio-group">
+          <legend>Employment status</legend>
+
+          <label class="employee-radio-option">
+            <input type="radio" name="isCurrentEmployee" value="1" id="edit-status-active">
+            Active
+          </label>
+
+          <label class="employee-radio-option">
+            <input type="radio" name="isCurrentEmployee" value="0" id="edit-status-inactive">
+            Inactive
+          </label>
+        </fieldset>
+
+        <p class="employee-inactive-note" data-inactive-note hidden>
+          Employee details are locked while status is set to Inactive. Switch to Active to edit.
+        </p>
+
+        <fieldset class="employee-edit-fieldset" data-edit-fields>
+          <div class="employee-field">
+            <label for="edit-name">Full name</label>
+            <input id="edit-name" name="name" type="text" required>
+          </div>
+
+          <div class="employee-field">
+            <label for="edit-email">Email</label>
+            <input id="edit-email" name="email" type="email" required>
+          </div>
+
+          <div class="employee-field">
+            <label for="edit-phone">Phone</label>
+            <input id="edit-phone" name="phone" type="text" maxlength="20" required>
+          </div>
+
+          <div class="employee-field">
+            <label for="edit-department">Department</label>
+            <select class="select" id="edit-department" name="departmentID" required>
+              @foreach ($departments as $department)
+                <option value="{{ $department->departmentID }}">
+                  {{ $department->departmentName }}
+                </option>
+              @endforeach
+            </select>
+          </div>
+
+          <div class="employee-field">
+            <label for="edit-role">Role</label>
+            <select class="select" id="edit-role" name="roleID" required>
+              @foreach ($roles as $role)
+                <option value="{{ $role->roleID }}">{{ $role->title }}</option>
+              @endforeach
+            </select>
+          </div>
+        </fieldset>
+
+        <div class="actions employee-edit-actions">
+          <button class="button" type="button" data-close-edit-dialog>Cancel</button>
+          <button class="button button-primary" type="submit">Save changes</button>
+        </div>
+      </form>
     </dialog>
   </section>
 @endsection

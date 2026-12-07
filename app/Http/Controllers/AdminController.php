@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Department;
+use App\Models\Role;
 use App\Models\Employee;
 use App\Models\ProfilePicture;
 use App\Models\LeaveRequest;
@@ -226,11 +227,12 @@ class AdminController extends Controller
             ->withQueryString();
 
         $departments = Department::query()->orderBy('departmentName')->get();
-        return view('admin.employees', compact('user', 'employees', 'departments'));
+        $roles = Role::query()->orderBy('title')->get();
+        return view('admin.employees', compact('user', 'employees', 'departments', 'roles'));
     }
     public function attendance(Request $request){
     // only admins are allowed here
-    if (!$user = $this->getAdminUser()) {
+        if (!$user = $this->getAdminUser()) {
             return redirect('/login');
         }
         
@@ -269,7 +271,7 @@ class AdminController extends Controller
         'statuses'     => ['Present', 'Late', 'On leave', 'Absent'],
     ]);
     }
-public function exportAttendance(Request $request): StreamedResponse
+    public function exportAttendance(Request $request): StreamedResponse
     {
         if (!$this->getAdminUser()) {
             abort(403);
@@ -955,5 +957,55 @@ public function exportAttendance(Request $request): StreamedResponse
         return response()->json([
             'url' => route('employee.picture', $employee->employeeID),
         ]);
+    }
+
+    public function editProfile(Request $request, int $employeeID)
+    {
+        if (!$user = $this->getAdminUser()) {
+            return redirect('/login');
+        }
+
+        $employee = Employee::findOrFail($employeeID);
+
+        $request->validate([
+            'isCurrentEmployee' => ['required', 'boolean'],
+        ]);
+
+        $isCurrentEmployee = $request->boolean('isCurrentEmployee');
+
+        // Setting to (or keeping as) inactive: ignore all other profile fields
+        if (!$isCurrentEmployee) {
+            if ($employee->isCurrentEmployee) {
+                $employee->update([
+                    'isCurrentEmployee' => 0,
+                ]);
+            }
+
+            return redirect()
+                ->back()
+                ->with('status', 'Employee marked as inactive.');
+        }
+
+        // Active (already true or changed to true): validate and update profile info
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'roleID' => ['required', 'integer', 'exists:roles,roleID'],
+            'departmentID' => ['nullable', 'integer', 'exists:departments,departmentID'],
+            'email' => [
+                'required',
+                'email',
+                'max:255',
+                'unique:employees,email,' . $employee->employeeID . ',employeeID',
+            ],
+            'phone' => ['required', 'string', 'max:20'],
+        ]);
+
+        $validated['isCurrentEmployee'] = 1;
+
+        $employee->update($validated);
+
+        return redirect()
+            ->back()
+            ->with('status', 'Employee profile updated.');
     }
 }
