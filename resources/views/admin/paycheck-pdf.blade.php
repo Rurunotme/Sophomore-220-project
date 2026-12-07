@@ -95,8 +95,11 @@
 </head>
 <body>
     <div class="toolbar">
-        <a class="btn" href="{{ route('admin.payroll', ['period' => date('Y-m', strtotime($paycheck->payPeriodEnd))]) }}">
-            ← Back to Payroll
+        <a
+            class="btn"
+            href="{{ $backUrl ?? route('admin.payroll', ['period' => date('Y-m', strtotime($paycheck->payPeriodEnd))]) }}"
+        >
+            {{ $backLabel ?? '← Back to Payroll' }}
         </a>
         <button class="btn btn-primary" type="button" onclick="window.print()">
             Save / Print PDF

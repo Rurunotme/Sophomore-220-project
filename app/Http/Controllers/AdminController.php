@@ -20,7 +20,7 @@ class AdminController extends Controller
 {
     private const LATE_AFTER = '09:05'; // clock in after this time = "Late"
     private const PER_PAGE = 15;        // how many rows show per page
-    private const DEDUCTION_RATE = 0.07;
+    public const DEDUCTION_RATE = 0.07;
 
     private function getAdminUser(){
         $user = Auth::user();

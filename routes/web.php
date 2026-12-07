@@ -36,6 +36,7 @@ Route::prefix('employee')->name('employee.')->middleware(['auth'])->group(functi
     Route::get('/workspace', [EmployeeController::class, 'workspace'])->name('workspace');
     Route::get('/attendance', [EmployeeController::class, 'attendance'])->name('attendance');
     Route::get('/payslips', [EmployeeController::class, 'payslips'])->name('payslips');
+    Route::get('/payslips/{paycheckID}/pdf', [EmployeeController::class, 'paycheckPdf'])->name('payslips.pdf');
     Route::get('/leave', [EmployeeController::class, 'leave'])->name('leave');
     Route::get('/salary-changes', [EmployeeController::class, 'salaryChanges'])->name('salary-changes');
 });

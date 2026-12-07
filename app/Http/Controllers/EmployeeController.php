@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Auth;
 
 use App\Models\Department;
 use App\Models\Employee;
+use App\Models\EmployeePaycheck;
 use App\Models\Role;
 use Carbon\Carbon;
 
@@ -39,12 +40,248 @@ class EmployeeController extends Controller
         return view('employee.attendance', compact('user'));
     }
 
-    public function payslips(){
+    public function payslips(Request $request){
         if (!$user = $this->getEmployeeUser()) {
             return redirect('/login');
         }
 
-        return view('employee.payslips', compact('user'));
+        $role = Role::where('roleID', $user->roleID)->first();
+        $deductionMultiplier = AdminController::DEDUCTION_RATE;
+
+        // Fetch all recorded paychecks for the logged-in employee, newest first
+        $allPaychecks = EmployeePaycheck::where('employeeID', $user->employeeID)
+            ->orderByDesc('payPeriodEnd')
+            ->orderByDesc('paycheckID')
+            ->get();
+
+        // Build year filter options from recorded paychecks
+        $availableYears = $allPaychecks
+            ->map(fn ($p) => Carbon::parse($p->payPeriodEnd)->format('Y'))
+            ->unique()
+            ->values()
+            ->all();
+
+        $requestedYear = $request->query('year');
+        if ($requestedYear === 'all') {
+            $selectedYear = 'all';
+        } elseif ($requestedYear && in_array($requestedYear, $availableYears, true)) {
+            $selectedYear = $requestedYear;
+        } else {
+            $selectedYear = $availableYears[0] ?? now()->format('Y');
+        }
+
+        $filteredPaychecks = $selectedYear === 'all'
+            ? $allPaychecks
+            : $allPaychecks->filter(
+                fn ($p) => Carbon::parse($p->payPeriodEnd)->format('Y') === $selectedYear
+            )->values();
+
+        $summary = [
+            'base_pay' => 0.00,
+            'overtime' => 0.00,
+            'gross_pay' => 0.00,
+            'deductions' => 0.00,
+            'net_pay' => 0.00,
+        ];
+
+        $paychecks = [];
+
+        foreach ($filteredPaychecks as $paycheck) {
+            $periodStart = Carbon::parse($paycheck->payPeriodStart);
+            $periodEnd = Carbon::parse($paycheck->payPeriodEnd);
+            $periodEndDateTime = $periodEnd->copy()->endOfDay()->toDateTimeString();
+
+            $comp = $this->getEffectiveCompensation((int) $user->employeeID, $periodEndDateTime, $role);
+            $otMultiplier = (float) ($paycheck->overtimeRate ?? $role?->overtimeRate ?? 1.50);
+            $regHours = (float) $paycheck->regularHours;
+            $otHours = (float) $paycheck->overtimeHours;
+
+            $calc = $this->calculateEmployeePay(
+                $comp,
+                $regHours,
+                $otHours,
+                $otMultiplier,
+                $role?->regHoursPerWeek,
+                $deductionMultiplier
+            );
+
+            $grossPay = (float) $paycheck->grossPaymentAmount;
+            $deductions = round($grossPay * $deductionMultiplier, 2);
+            $netPay = round($grossPay - $deductions, 2);
+
+            $summary['base_pay'] += $calc['base_salary'];
+            $summary['overtime'] += $calc['overtime_pay'];
+            $summary['gross_pay'] += $grossPay;
+            $summary['deductions'] += $deductions;
+            $summary['net_pay'] += $netPay;
+
+            $paychecks[] = [
+                'id' => $paycheck->paycheckID,
+                'month_label' => $periodEnd->format('F Y'),
+                'period_range' => $periodStart->format('M j') . ' – ' . $periodEnd->format('M j, Y'),
+                'pay_type' => $comp['type'],
+                'regular_hours' => $regHours,
+                'overtime_hours' => $otHours,
+                'total_hours' => round($regHours + $otHours, 2),
+                'hourly_rate' => $calc['hourly_rate'],
+                'overtime_hourly_rate' => $calc['overtime_hourly_rate'],
+                'base_salary' => $calc['base_salary'],
+                'overtime_pay' => $calc['overtime_pay'],
+                'gross_pay' => $grossPay,
+                'deductions' => $deductions,
+                'net_pay' => $netPay,
+                'status' => $paycheck->paymentStatus,
+                'pdf_url' => route('employee.payslips.pdf', $paycheck->paycheckID),
+            ];
+        }
+
+        return view('employee.payslips', [
+            'user' => $user,
+            'roleTitle' => $role->title ?? 'Employee',
+            'selectedYear' => $selectedYear,
+            'availableYears' => $availableYears,
+            'deductionRate' => $deductionMultiplier * 100,
+            'summary' => $summary,
+            'latestPaycheck' => $paychecks[0] ?? null,
+            'paychecks' => $paychecks,
+        ]);
+    }
+
+    public function paycheckPdf(int $paycheckID)
+    {
+        $user = Auth::user();
+        if (!$user) {
+            return redirect('/login');
+        }
+
+        // Restrict strictly to the authenticated employee's own paycheckID
+        $paycheck = EmployeePaycheck::join('employees', 'employee_paycheck.employeeID', '=', 'employees.employeeID')
+            ->join('roles', 'employees.roleID', '=', 'roles.roleID')
+            ->where('employee_paycheck.paycheckID', $paycheckID)
+            ->where('employee_paycheck.employeeID', $user->employeeID)
+            ->select(
+                'employee_paycheck.*',
+                'employees.name as employeeName',
+                'employees.email as employeeEmail',
+                'roles.title as roleTitle',
+                'roles.salary',
+                'roles.isSalary',
+                'roles.regHoursPerWeek'
+            )
+            ->first();
+
+        abort_unless($paycheck, 404);
+
+        $deductionMultiplier = AdminController::DEDUCTION_RATE;
+        $periodEndDateTime = date('Y-m-d 23:59:59', strtotime($paycheck->payPeriodEnd));
+        $comp = $this->getEffectiveCompensation((int) $paycheck->employeeID, $periodEndDateTime, $paycheck);
+        $calc = $this->calculateEmployeePay(
+            $comp,
+            (float) $paycheck->regularHours,
+            (float) $paycheck->overtimeHours,
+            (float) $paycheck->overtimeRate,
+            $paycheck->regHoursPerWeek,
+            $deductionMultiplier
+        );
+
+        $grossPay = (float) $paycheck->grossPaymentAmount;
+        $deductions = round($grossPay * $deductionMultiplier, 2);
+        $netPay = round($grossPay - $deductions, 2);
+        $deductionRate = $deductionMultiplier * 100;
+        $backUrl = route('employee.payslips');
+        $backLabel = '← Back to My Payslips';
+
+        return view('admin.paycheck-pdf', compact(
+            'user',
+            'paycheck',
+            'comp',
+            'calc',
+            'grossPay',
+            'deductions',
+            'netPay',
+            'deductionRate',
+            'backUrl',
+            'backLabel'
+        ));
+    }
+
+    private function getEffectiveCompensation(int $employeeID, string $periodEndDateTime, ?object $role): array
+    {
+        $db = Employee::query()->getConnection();
+
+        // 1. Most recent salary change on or before the end of the pay period
+        $latestBeforeEnd = $db->table('salary_changes')
+            ->where('employeeID', $employeeID)
+            ->where('updateTime', '<=', $periodEndDateTime)
+            ->orderByDesc('updateTime')
+            ->orderByDesc('salaryUpdateID')
+            ->first();
+
+        if ($latestBeforeEnd) {
+            return [
+                'rate' => (float) $latestBeforeEnd->newSalary,
+                'type' => $latestBeforeEnd->newSalaryType,
+            ];
+        }
+
+        // 2. Earliest change after the pay period (use oldSalary active during this period)
+        $earliestAfterEnd = $db->table('salary_changes')
+            ->where('employeeID', $employeeID)
+            ->where('updateTime', '>', $periodEndDateTime)
+            ->orderBy('updateTime')
+            ->orderBy('salaryUpdateID')
+            ->first();
+
+        if ($earliestAfterEnd) {
+            return [
+                'rate' => (float) $earliestAfterEnd->oldSalary,
+                'type' => $earliestAfterEnd->oldSalaryType,
+            ];
+        }
+
+        // 3. Fallback to role default
+        return [
+            'rate' => (float) ($role->salary ?? 0),
+            'type' => !empty($role?->isSalary) ? 'salary' : 'hourly',
+        ];
+    }
+
+    private function calculateEmployeePay(
+        array $comp,
+        float $regularHours,
+        float $overtimeHours,
+        float $overtimeMultiplier,
+        ?int $regHoursPerWeek,
+        float $deductionMultiplier
+    ): array {
+        if ($comp['type'] === 'hourly') {
+            $hourlyRate = $comp['rate'];
+            $overtimeHourlyRate = round($hourlyRate * $overtimeMultiplier, 2);
+            $basePay = round($regularHours * $hourlyRate, 2);
+            $overtimePay = round($overtimeHours * $overtimeHourlyRate, 2);
+        } else {
+            $annualSalary = $comp['rate'];
+            $basePay = round($annualSalary / 12, 2);
+            $annualHours = max(1.0, ($regHoursPerWeek ?? 40) * 52);
+            $hourlyRate = round($annualSalary / $annualHours, 2);
+            $overtimeHourlyRate = 0.00;
+            $overtimePay = 0.00;
+        }
+
+        $grossPay = round($basePay + $overtimePay, 2);
+        $deductions = round($grossPay * $deductionMultiplier, 2);
+        $netPay = round($grossPay - $deductions, 2);
+
+        return [
+            'annual_salary' => $comp['type'] === 'salary' ? $comp['rate'] : null,
+            'base_salary' => $basePay,
+            'hourly_rate' => $hourlyRate,
+            'overtime_hourly_rate' => $overtimeHourlyRate,
+            'overtime_pay' => $overtimePay,
+            'gross_pay' => $grossPay,
+            'deductions' => $deductions,
+            'net_pay' => $netPay,
+        ];
     }
 
     public function leave(){
