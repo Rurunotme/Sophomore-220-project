@@ -572,7 +572,7 @@
           </div>
 
           <span class="date-label" id="demo-label">
-            @yield('date-label', 'Demo · November 10, 2026')
+            @yield('date-label', now()->format('F j, Y'))
           </span>
         </div>
 
