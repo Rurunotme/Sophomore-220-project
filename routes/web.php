@@ -28,6 +28,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth'])->group(function () 
     Route::post('/payroll/process', [AdminController::class, 'processPayroll'])->name('payroll.process');
     Route::get('/payroll/paycheck/{paycheckID}/pdf', [AdminController::class, 'paycheckPdf'])->name('payroll.pdf');
     Route::post('/employees/{employeeID}/profile', [AdminController::class, 'uploadProfile'])->name('employees.upload-profile');
+    Route::post('/employees/{employeeID}/edit-profile', [AdminController::class, 'editProfile'])->name('employees.edit-profile');
 });
 
 Route::prefix('employee')->name('employee.')->middleware(['auth'])->group(function () {
