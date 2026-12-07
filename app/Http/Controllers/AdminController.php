@@ -1008,4 +1008,29 @@ class AdminController extends Controller
             ->back()
             ->with('status', 'Employee profile updated.');
     }
+
+    public function storeEmployee(Request $request)
+    {
+        if (!$user = $this->getAdminUser()) {
+            return redirect('/login');
+        }
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'email', 'max:255', 'unique:employees,email'],
+            'phone' => ['required', 'string', 'max:20'],
+            'password' => ['required', 'string', 'min:8'],
+            'departmentID' => ['required', 'integer', 'exists:departments,departmentID'],
+            'roleID' => ['required', 'integer', 'exists:roles,roleID'],
+        ]);
+
+        $validated['password'] = \Illuminate\Support\Facades\Hash::make($validated['password']);
+        $validated['isCurrentEmployee'] = 1;
+
+        Employee::create($validated);
+
+        return redirect()
+            ->back()
+            ->with('status', 'Employee created.');
+    }
 }

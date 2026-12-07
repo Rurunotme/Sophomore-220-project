@@ -3,8 +3,23 @@
 @section('title', 'Employees')
 @section('description', 'Manage your people and employee information.')
 
+@section('actions')
+  <button class="button button-primary" id="open-create-employee-dialog" type="button">
+    + Add employee
+  </button>
+@endsection
+
 @push('styles')
   <style>
+    .employee-create-error {
+      padding: 10px 12px;
+      border: 1px solid #f5c2c7;
+      border-radius: 6px;
+      background: #fff1f2;
+      color: var(--fail);
+      font-size: 12px;
+    }
+
     .employee-directory {
       overflow: hidden;
       border: 1px solid #e5e9f0;
@@ -682,6 +697,32 @@
           });
         }
       }
+
+      // Create Employee --------------------------------------------------------------------
+      const createDialog = document.getElementById('employee-create-dialog');
+      const createForm = document.getElementById('employee-create-form');
+      const openCreateButton = document.getElementById('open-create-employee-dialog');
+
+      if (createDialog && createForm && openCreateButton) {
+        const cancelCreateButton = createForm.querySelector('[data-close-create-dialog]');
+
+        openCreateButton.addEventListener('click', function () {
+          createForm.reset();
+          createDialog.showModal();
+        });
+
+        if (cancelCreateButton) {
+          cancelCreateButton.addEventListener('click', function () {
+            createDialog.close();
+          });
+        }
+
+        // Re-open automatically if server-side validation failed (e.g., duplicate email)
+        if (createForm.querySelector('.employee-create-error')) {
+          createDialog.showModal();
+        }
+      }
+
     });
   </script>
 
@@ -918,6 +959,77 @@
         <div class="actions employee-edit-actions">
           <button class="button" type="button" data-close-edit-dialog>Cancel</button>
           <button class="button button-primary" type="submit">Save changes</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog class="employee-edit-dialog" id="employee-create-dialog" aria-labelledby="employee-create-title">
+      <form class="employee-edit-form" id="employee-create-form" method="POST" action="{{ route('admin.employees.store') }}">
+        @csrf
+        <input type="hidden" name="_form" value="create">
+
+        <div class="employee-edit-header">
+          <h2 id="employee-create-title">Add employee</h2>
+          <p>Create a new employee account and assign their role.</p>
+        </div>
+
+        @if ($errors->any() && old('_form') === 'create')
+          <p class="employee-create-error" role="alert">{{ $errors->first() }}</p>
+        @endif
+
+        <div class="employee-edit-fieldset">
+          <div class="employee-field">
+            <label for="create-name">Full name</label>
+            <input id="create-name" name="name" type="text" maxlength="255" value="{{ old('_form') === 'create' ? old('name') : '' }}" required>
+          </div>
+
+          <div class="employee-field">
+            <label for="create-email">Email</label>
+            <input id="create-email" name="email" type="email" maxlength="255" value="{{ old('_form') === 'create' ? old('email') : '' }}" required>
+          </div>
+
+          <div class="employee-field">
+            <label for="create-phone">Phone</label>
+            <input id="create-phone" name="phone" type="text" maxlength="20" value="{{ old('_form') === 'create' ? old('phone') : '' }}" required>
+          </div>
+
+          <div class="employee-field">
+            <label for="create-password">Password</label>
+            <input id="create-password" name="password" type="password" minlength="8" autocomplete="new-password" required>
+          </div>
+
+          <div class="employee-field">
+            <label for="create-department">Department</label>
+            <select class="select" id="create-department" name="departmentID" required>
+              @foreach ($departments as $department)
+                <option
+                  value="{{ $department->departmentID }}"
+                  @selected(old('_form') === 'create' && (string) old('departmentID') === (string) $department->departmentID)
+                >
+                  {{ $department->departmentName }}
+                </option>
+              @endforeach
+            </select>
+          </div>
+
+          <div class="employee-field">
+            <label for="create-role">Role</label>
+            <select class="select" id="create-role" name="roleID" required>
+              @foreach ($roles as $role)
+                <option
+                  value="{{ $role->roleID }}"
+                  @selected(old('_form') === 'create' && (string) old('roleID') === (string) $role->roleID)
+                >
+                  {{ $role->title }}
+                </option>
+              @endforeach
+            </select>
+          </div>
+        </div>
+
+        <div class="actions employee-edit-actions">
+          <button class="button" type="button" data-close-create-dialog>Cancel</button>
+          <button class="button button-primary" type="submit">Create employee</button>
         </div>
       </form>
     </dialog>
