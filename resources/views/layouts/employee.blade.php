@@ -571,7 +571,7 @@
             <p id="page-description">@yield('description')</p>
           </div>
 
-          <span class="date-label" id="demo-label">
+          <span class="date-label" id="demo-label" style="Display:none;">
             @yield('date-label', 'Demo · November 10, 2026')
           </span>
         </div>
