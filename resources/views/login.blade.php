@@ -11,6 +11,7 @@
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
     rel="stylesheet"
   />
+  <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}">
 
   <style>
     :root {
@@ -587,15 +588,15 @@
           <dl class="stats">
             <div>
               <dt>Teammates</dt>
-              <dd>128</dd>
+              <dd>{{ number_format($employeeCount ?? 0) }}</dd>
             </div>
             <div>
               <dt>Present today</dt>
-              <dd>112</dd>
+              <dd>{{ number_format($presentToday ?? 0) }}</dd>
             </div>
             <div>
               <dt>Departments</dt>
-              <dd>5</dd>
+              <dd>{{ number_format($departmentCount ?? 0) }}</dd>
             </div>
           </dl>
         </div>

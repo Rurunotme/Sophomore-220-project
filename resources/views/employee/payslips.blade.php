@@ -1,3 +1,7 @@
+<head>
+  <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}">
+</head>
+
 @extends('layouts.employee')
 
 @section('title', 'My payslips')
