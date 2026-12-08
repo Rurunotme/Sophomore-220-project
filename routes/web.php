@@ -42,6 +42,8 @@ Route::prefix('employee')->name('employee.')->middleware(['auth'])->group(functi
     Route::get('/leave', [EmployeeController::class, 'leave'])->name('leave');
     Route::post('/leave', [EmployeeController::class, 'storeLeave'])->name('leave.store');
     Route::get('/salary-changes', [EmployeeController::class, 'salaryChanges'])->name('salary-changes');
+    Route::post('/attendance/clock-in', [EmployeeController::class, 'clockIn'])->name('clock-in');
+    Route::post('/attendance/clock-out', [EmployeeController::class, 'clockOut'])->name('clock-out');
 });
 
 Route::get('/employees/{employeeID}/picture', function ($employeeID) {
