@@ -191,6 +191,29 @@ class AdminController extends Controller
             ->whereDate('leave_requests.leaveDate', '<=', $currentDateNow)
             ->whereDate('leave_requests.returnDate', '>=', $currentDateNow);
 
+        $punchTodayExistsSubquery = EmployeeTimePunch::query()
+            ->selectRaw('1')
+            ->whereColumn('employee_time_punches.employeeID', 'employees.employeeID')
+            ->whereDate('employee_time_punches.punchIn', $currentDateNow)
+            ->limit(1);
+
+        $salaryChangeEffectiveAt = now()->endOfDay()->toDateTimeString();
+        $annualSalarySql = "(COALESCE(
+            (SELECT CASE
+                WHEN salary_changes.newSalaryType = 'salary' THEN salary_changes.newSalary
+                ELSE salary_changes.newSalary * COALESCE(roles.regHoursPerWeek, 40) * 52
+            END
+            FROM salary_changes
+            WHERE salary_changes.employeeID = employees.employeeID
+                AND salary_changes.updateTime <= ?
+            ORDER BY salary_changes.updateTime DESC, salary_changes.salaryUpdateID DESC
+            LIMIT 1),
+            CASE
+                WHEN roles.isSalary = 1 THEN roles.salary
+                ELSE roles.salary * COALESCE(roles.regHoursPerWeek, 40) * 52
+            END
+        ))";
+
         $employees = Employee::query()
             ->leftJoin('departments', 'employees.departmentID', '=', 'departments.departmentID')
             ->leftJoin('roles', 'employees.roleID', '=', 'roles.roleID')
@@ -198,6 +221,8 @@ class AdminController extends Controller
             ->select('employees.*', 'departments.departmentName', 'roles.title as designation')
             ->selectRaw('profile_pictures.employeeID as profilePictureID')
             ->selectSub($onLeaveSubquery, 'onLeave')
+            ->selectSub($punchTodayExistsSubquery, 'hasPunchedToday')
+            // search bar ------------
             ->when($request->filled('search'), function ($query) use ($request) {
                 $search = trim((string) $request->input('search'));
 
@@ -206,19 +231,44 @@ class AdminController extends Controller
                         ->orWhere('employees.email', 'like', "%{$search}%");
                 });
             })
+            // departments ------------
             ->when($request->filled('department'), function ($query) use ($request) {
                 $query->where('employees.departmentID', $request->input('department'));
             })
-            ->when($request->filled('status'), function ($query) use ($request, $leaveExistsSubquery) {
-                $status = $request->input('status');
+            // designation ------------
+            ->when($request->filled('designation'), function ($query) use ($request) {
+                $query->where('employees.roleID', $request->input('designation'));
+            })
+            // annualized salary ranges ------------
+            ->when(in_array($request->input('salary'), ['under_25000', '25000_49999', '50000_74999', '75000_plus'], true), function ($query) use ($request, $annualSalarySql, $salaryChangeEffectiveAt) {
+                $salaryRange = $request->input('salary');
 
-                if ($status === 'active') {
-                    $query->where('employees.isCurrentEmployee', true)
-                        ->whereNotExists($leaveExistsSubquery);
-                } elseif ($status === 'leave') {
-                    $query->whereExists($leaveExistsSubquery);
-                } elseif ($status === 'inactive') {
-                    $query->where('employees.isCurrentEmployee', false)
+                if ($salaryRange === 'under_25000') {
+                    $query->whereRaw("{$annualSalarySql} < ?", [$salaryChangeEffectiveAt, 25000]);
+                } elseif ($salaryRange === '25000_49999') {
+                    $query->whereRaw("{$annualSalarySql} >= ? AND {$annualSalarySql} < ?", [
+                        $salaryChangeEffectiveAt, 25000, $salaryChangeEffectiveAt, 50000,
+                    ]);
+                } elseif ($salaryRange === '50000_74999') {
+                    $query->whereRaw("{$annualSalarySql} >= ? AND {$annualSalarySql} < ?", [
+                        $salaryChangeEffectiveAt, 50000, $salaryChangeEffectiveAt, 75000,
+                    ]);
+                } else {
+                    $query->whereRaw("{$annualSalarySql} >= ?", [$salaryChangeEffectiveAt, 75000]);
+                }
+            })
+            // today's attendance ------------
+            ->when(in_array($request->input('attendance'), ['present', 'absent', 'leave'], true), function ($query) use ($request, $leaveExistsSubquery, $punchTodayExistsSubquery) {
+                $query->where('employees.isCurrentEmployee', true)
+                    ->where('employees.roleID', '!=', 1);
+
+                if ($request->input('attendance') === 'present') {
+                    $query->whereExists($punchTodayExistsSubquery);
+                } elseif ($request->input('attendance') === 'leave') {
+                    $query->whereNotExists($punchTodayExistsSubquery)
+                        ->whereExists($leaveExistsSubquery);
+                } else {
+                    $query->whereNotExists($punchTodayExistsSubquery)
                         ->whereNotExists($leaveExistsSubquery);
                 }
             })

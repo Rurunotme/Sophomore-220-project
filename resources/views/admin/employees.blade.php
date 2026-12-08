@@ -29,7 +29,7 @@
 
     .employee-filters {
       display: grid;
-      grid-template-columns: minmax(180px, 1fr) 130px 148px;
+      grid-template-columns: minmax(180px, 1fr) repeat(5, minmax(110px, 130px));
       align-items: center;
       gap: 8px;
       padding: 12px;
@@ -69,7 +69,7 @@
 
     .employee-table {
       width: 100%;
-      min-width: 700px;
+      min-width: 800px;
       border-collapse: collapse;
       text-align: left;
       white-space: normal;
@@ -281,6 +281,11 @@
       color: #647084;
     }
 
+    .employee-status-absent {
+      background: #fdeaea;
+      color: #b42332;
+    }
+
     .employee-row-actions {
       color: #647084;
       font-size: 15px;
@@ -465,6 +470,25 @@
       opacity: 0.55;
     }
 
+    .employee-delete-profile {
+      width: fit-content;
+      justify-self: start;
+      padding: 9px 12px;
+      border: 1px solid #b42332; 
+      border-radius: 6px;
+      color: #fff;
+      background: #b42332;
+      font: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .employee-delete-profile:hover {
+      border-color: #912018;
+      background: #912018;
+    }
+
     .employee-field {
       display: grid;
       gap: 5px;
@@ -524,6 +548,16 @@
       }
     }
 
+    @media (min-width: 681px) and (max-width: 900px) {
+      .employee-filters {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+
+      .employee-search-wrap {
+        grid-column: 1 / -1;
+      }
+    }
+
     @media (max-width: 480px) {
       .employee-pagination {
         align-items: flex-start;
@@ -552,7 +586,7 @@
       const fileInput = document.getElementById('employee-profile-file'); // file uploaded
       const errorMessage = document.getElementById('employee-profile-error'); // message
       const saveProfileButton = document.getElementById('employee-profile-save'); // save profile
-      const deleteProfileButton = document.getElementById('employee-profile-delete');
+      const deleteProfilePictureButton = document.getElementById('employee-profile-delete');
       const uploadForm = document.getElementById('uploadForm');
       
       // Show error messages ----
@@ -567,10 +601,10 @@
           originalProfile = profile.innerHTML; // current profile that's set is the original
           profileName.textContent = profile.dataset.employeeName;
           uploadForm.action = profile.dataset.uploadUrl;
-          deleteProfileButton.dataset.deleteUrl = profile.dataset.deleteUrl;
+          deleteProfilePictureButton.dataset.deleteUrl = profile.dataset.deleteUrl;
           fileInput.value = '';
           saveProfileButton.hidden = true;
-          deleteProfileButton.hidden = !profile.querySelector('img');
+          deleteProfilePictureButton.hidden = !profile.querySelector('img');
           errorMessage.textContent = '';
           errorMessage.hidden = true;
 
@@ -589,16 +623,15 @@
         });
       });
 
-
       // Deleting profile picture -------------------------------
-      deleteProfileButton.addEventListener('click', async function () {
+      deleteProfilePictureButton.addEventListener('click', async function () {
         // Confirmation before deleting profile
-        if (!confirm("Are you sure you want to delete this profile?")) {
+        if (!confirm("Are you sure you want to delete this profile picture?")) {
         return;
         }
-        deleteProfileButton.disabled = true;
+        deleteProfilePictureButton.disabled = true;
         try {
-          const response = await fetch(deleteProfileButton.dataset.deleteUrl, {
+          const response = await fetch(deleteProfilePictureButton.dataset.deleteUrl, {
             method: 'DELETE', headers: {'Accept': 'application/json',
               'X-CSRF-TOKEN': uploadForm.querySelector('input[name="_token"]').value,
             },
@@ -618,13 +651,13 @@
           previewInitial.hidden = false;
           fileInput.value = '';
           saveProfileButton.hidden = true;
-          deleteProfileButton.hidden = true;
+          deleteProfilePictureButton.hidden = true;
           dialog.close();
           window.location.reload();
         } catch (error) {
           showMessage(error.message || 'Could not delete the profile picture.');
         } finally {
-          deleteProfileButton.disabled = false;
+          deleteProfilePictureButton.disabled = false;
         }
       });
 
@@ -818,18 +851,44 @@
       <select class="employee-filter" id="department-filter" name="department" onchange="this.form.submit()">
         <option value="">Department: All</option>
         @foreach ($departments as $department)
-          <option value="{{ $department->departmentID }}" @selected((string) request('department') === (string) $department->departmentID)>
-          {{ $department->departmentName }}</option>
+          <option
+            value="{{ $department->departmentID }}"
+            @selected((string) request('department') === (string) $department->departmentID)>
+            {{ $department->departmentName }}
+          </option>
         @endforeach
       </select>
 
-      <!-- Filter by status ------------------------------------------------  -->
-      <label class="employee-visually-hidden" for="status-filter">Filter by status</label>
-      <select class="employee-filter" id="status-filter" name="status" onchange="this.form.submit()">
-        <option value="">Status: All</option>
-        <option value="active" @selected(request('status') === 'active')>Active</option>
-        <option value="leave" @selected(request('status') === 'leave')>On leave</option>
-        <option value="inactive" @selected(request('status') === 'inactive')>Inactive</option>
+      <!-- Filter by designation ------------------------------------------------  -->
+      <label class="employee-visually-hidden" for="designation-filter">Filter by designation</label>
+      <select class="employee-filter" id="designation-filter" name="designation" onchange="this.form.submit()">
+        <option value="">Designation: All</option>
+        @foreach ($roles as $role)
+          <option
+            value="{{ $role->roleID }}"
+            @selected((string) request('designation') === (string) $role->roleID)>
+            {{ $role->title }}
+          </option>
+        @endforeach
+      </select>
+
+       <!-- Filter by salary ------------------------------------------------  -->
+      <label class="employee-visually-hidden" for="salary-filter">Filter by salary</label>
+      <select class="employee-filter" id="salary-filter" name="salary" aria-label="Salary filter" onchange="this.form.submit()">
+        <option value="" @selected(request('salary') === '')>Salary: All</option>
+        <option value="under_25000" @selected(request('salary') === 'under_25000')>Under $25,000</option>
+        <option value="25000_49999" @selected(request('salary') === '25000_49999')>$25,000 - $49,999</option>
+        <option value="50000_74999" @selected(request('salary') === '50000_74999')>$50,000 - $74,999</option>
+        <option value="75000_plus" @selected(request('salary') === '75000_plus')>$75,000 and over</option>
+      </select>
+
+       <!-- Filter by attendance ------------------------------------------------  -->
+      <label class="employee-visually-hidden" for="attendance-filter">Filter by attendance</label>
+      <select class="employee-filter" id="attendance-filter" name="attendance" aria-label="Attendance filter" onchange="this.form.submit()">
+        <option value="" @selected(request('attendance') === '')>Attendance: All</option>
+        <option value="present" @selected(request('attendance') === 'present')>Present</option>
+        <option value="absent" @selected(request('attendance') === 'absent')>Absent</option>
+        <option value="leave" @selected(request('attendance') === 'leave')>On leave</option>
       </select>
     </form>
       <!-- Employees ------------------------------------------------  -->
@@ -847,7 +906,7 @@
               <th scope="col">Employee</th>
               <th scope="col">Department</th>
               <th scope="col">Designation</th>
-              <th scope="col">Status</th>
+              <th scope="col">Attendance today</th>
               <th scope="col">Joined</th>
               <th scope="col"><span class="employee-visually-hidden">Actions</span></th>
             </tr>
@@ -862,8 +921,8 @@
                       type="button"
                       aria-label="Preview profile picture for {{ $employee->name }}"
                       data-employee-name="{{ $employee->name }}"
-                      data-upload-url="{{ route('admin.employees.upload-profile', $employee->employeeID) }}"
-                      data-delete-url="{{ route('admin.employees.delete-profile', $employee->employeeID) }}"
+                      data-upload-url="{{ route('admin.employees.upload-profilePicture', $employee->employeeID) }}"
+                      data-delete-url="{{ route('admin.employees.delete-profilePicture', $employee->employeeID) }}"
                     >
                       @if ($employee->profilePictureID)
                         <img src="{{ route('employee.picture', $employee->employeeID) }}" alt="">
@@ -880,12 +939,14 @@
                 <td>{{ $employee->departmentName ?? 'Not assigned' }}</td>
                 <td>{{ $employee->designation ?? 'Not assigned' }}</td>
                 <td>
-                  @if ($employee->onLeave)
+                  @if (!$employee->isCurrentEmployee || (int) $employee->roleID === 1)
+                    <span class="employee-status employee-status-inactive">—</span>
+                  @elseif ($employee->hasPunchedToday)
+                    <span class="employee-status employee-status-active">Present</span>
+                  @elseif ($employee->onLeave)
                     <span class="employee-status employee-status-leave">On leave</span>
-                  @elseif ($employee->isCurrentEmployee)
-                    <span class="employee-status employee-status-active">Active</span>
                   @else
-                    <span class="employee-status employee-status-inactive">Inactive</span>
+                    <span class="employee-status employee-status-absent">Absent</span>
                   @endif
                 </td>
                 <td class="employee-joined">Not recorded</td>
@@ -957,10 +1018,7 @@
             </div>
             <button
               class="employee-profile-preview-remove"
-              id="employee-profile-delete"
-              type="button"
-              aria-label="Remove profile picture"
-              title="Remove profile picture"
+              id="employee-profile-delete" type="button" aria-label="Remove profile picture" title="Remove profile picture"
             >&times;</button>
           </div>
           <!-- Upload profile ----------------------------- -->
@@ -1090,13 +1148,14 @@
               @foreach ($departments as $department)
                 <option
                   value="{{ $department->departmentID }}"
-                  @selected(old('_form') === 'create' && (string) old('departmentID') === (string) $department->departmentID)
-                >
+                  @selected(old('_form') === 'create' && (string) old('departmentID') === (string) $department->departmentID)>
                   {{ $department->departmentName }}
                 </option>
               @endforeach
             </select>
           </div>
+
+
 
           <div class="employee-field">
             <label for="create-role">Role</label>
@@ -1104,8 +1163,7 @@
               @foreach ($roles as $role)
                 <option
                   value="{{ $role->roleID }}"
-                  @selected(old('_form') === 'create' && (string) old('roleID') === (string) $role->roleID)
-                >
+                  @selected(old('_form') === 'create' && (string) old('roleID') === (string) $role->roleID)>
                   {{ $role->title }}
                 </option>
               @endforeach
