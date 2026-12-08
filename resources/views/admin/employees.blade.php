@@ -163,13 +163,43 @@
       place-items: center;
       width: 96px;
       height: 96px;
-      margin: 18px auto;
+      margin: 0;
       overflow: hidden;
       border-radius: 50%;
       background: #eeeaff;
       color: #6554f5;
       font-size: 30px;
       font-weight: 600;
+    }
+
+    .employee-profile-preview-wrap {
+      position: relative;
+      width: 96px;
+      height: 96px;
+      margin: 18px auto;
+    }
+
+    .employee-profile-preview-remove {
+      position: absolute;
+      right: -4px;
+      bottom: -4px;
+      display: none;
+      place-items: center;
+      width: 26px;
+      height: 26px;
+      padding: 0;
+      border: 1px solid #9aa2b1;
+      border-radius: 50%;
+      color: #d92d20;
+      background: #fff;
+      font-size: 19px;
+      font-weight: 700;
+      line-height: 1;
+      cursor: pointer;
+    }
+
+    .employee-profile-preview-wrap:has(#employee-profile-image:not([hidden])) .employee-profile-preview-remove {
+      display: grid;
     }
 
     .employee-profile-preview img {
@@ -200,6 +230,7 @@
       border-radius: 6px;
       cursor: pointer;
     }
+
     .employee-profile-save {
       color: #fff;
       background: #6554f5;
@@ -521,6 +552,7 @@
       const fileInput = document.getElementById('employee-profile-file'); // file uploaded
       const errorMessage = document.getElementById('employee-profile-error'); // message
       const saveProfileButton = document.getElementById('employee-profile-save'); // save profile
+      const deleteProfileButton = document.getElementById('employee-profile-delete');
       const uploadForm = document.getElementById('uploadForm');
       
       // Show error messages ----
@@ -535,8 +567,10 @@
           originalProfile = profile.innerHTML; // current profile that's set is the original
           profileName.textContent = profile.dataset.employeeName;
           uploadForm.action = profile.dataset.uploadUrl;
+          deleteProfileButton.dataset.deleteUrl = profile.dataset.deleteUrl;
           fileInput.value = '';
           saveProfileButton.hidden = true;
+          deleteProfileButton.hidden = !profile.querySelector('img');
           errorMessage.textContent = '';
           errorMessage.hidden = true;
 
@@ -553,6 +587,45 @@
 
           dialog.showModal();
         });
+      });
+
+
+      // Deleting profile picture -------------------------------
+      deleteProfileButton.addEventListener('click', async function () {
+        // Confirmation before deleting profile
+        if (!confirm("Are you sure you want to delete this profile?")) {
+        return;
+        }
+        deleteProfileButton.disabled = true;
+        try {
+          const response = await fetch(deleteProfileButton.dataset.deleteUrl, {
+            method: 'DELETE', headers: {'Accept': 'application/json',
+              'X-CSRF-TOKEN': uploadForm.querySelector('input[name="_token"]').value,
+            },
+          });
+          const result = await response.json();
+
+          if (!response.ok) {
+            throw new Error(result.message || 'Could not delete the profile picture.');
+            return
+          }
+
+          const initial = clickedProfile.dataset.employeeName.trim().charAt(0).toUpperCase();
+          clickedProfile.textContent = initial;
+          originalProfile = clickedProfile.innerHTML;
+          previewInitial.textContent = initial;
+          previewImage.hidden = true;
+          previewInitial.hidden = false;
+          fileInput.value = '';
+          saveProfileButton.hidden = true;
+          deleteProfileButton.hidden = true;
+          dialog.close();
+          window.location.reload();
+        } catch (error) {
+          showMessage(error.message || 'Could not delete the profile picture.');
+        } finally {
+          deleteProfileButton.disabled = false;
+        }
       });
 
       // Event listener for checking image ----------------------------------------------
@@ -618,7 +691,9 @@
             throw new Error(result.message || 'Upload failed.');
           }
 
-          clickedProfile.querySelector('img').src = result.url;
+          const imageUrl = new URL(result.url, window.location.origin);
+          imageUrl.searchParams.set('v', Date.now().toString());
+          clickedProfile.querySelector('img').src = imageUrl.toString();
           originalProfile = clickedProfile.innerHTML;
           showMessage('Profile picture saved.');
           dialog.close();
@@ -637,6 +712,7 @@
         saveProfileButton.hidden = true;
         dialog.close();
       });
+
 
       // checks for cancelled button getting clicked
       dialog.addEventListener('cancel', function () {
@@ -787,6 +863,7 @@
                       aria-label="Preview profile picture for {{ $employee->name }}"
                       data-employee-name="{{ $employee->name }}"
                       data-upload-url="{{ route('admin.employees.upload-profile', $employee->employeeID) }}"
+                      data-delete-url="{{ route('admin.employees.delete-profile', $employee->employeeID) }}"
                     >
                       @if ($employee->profilePictureID)
                         <img src="{{ route('employee.picture', $employee->employeeID) }}" alt="">
@@ -873,9 +950,18 @@
           <h2 id="employee-profile-title">Upload profile picture</h2>
           <p class="name" id="employee-profile-name"></p>
           <!-- Previewing profile ----------------------------- -->
-          <div class="employee-profile-preview">
-            <span id="employee-profile-initial" aria-hidden="true"></span>
-            <img id="employee-profile-image" alt="" hidden>
+          <div class="employee-profile-preview-wrap">
+            <div class="employee-profile-preview">
+              <span id="employee-profile-initial" aria-hidden="true"></span>
+              <img id="employee-profile-image" alt="" hidden>
+            </div>
+            <button
+              class="employee-profile-preview-remove"
+              id="employee-profile-delete"
+              type="button"
+              aria-label="Remove profile picture"
+              title="Remove profile picture"
+            >&times;</button>
           </div>
           <!-- Upload profile ----------------------------- -->
           <input

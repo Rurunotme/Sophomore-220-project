@@ -1134,6 +1134,21 @@ class AdminController extends Controller
         ]);
     }
 
+    // Deleting profile pictures ----------------------------------------------
+    public function deleteProfilePicture(int $employeeID)
+    {
+        if(!$this->getAdminUser()){
+            return response()->json(['message'=> 'Unauthorized.'],403);
+        }
+        $picture = ProfilePicture::where('employeeID', $employeeID)->first();
+        if(!$picture) {
+            return response()->json(['message'=>'Profile picture not found.'],404);
+        } 
+         $picture->delete();
+          return response()->json(['message'=>'Profile picture deleted successfully.']);
+         }
+
+    // Edit profile info ----------------------------------------------
     public function editProfile(Request $request, int $employeeID)
     {
         if (!$user = $this->getAdminUser()) {
