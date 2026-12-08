@@ -1155,18 +1155,6 @@
             </select>
           </div>
 
-          <div class="employee-field">
-            <label for="create-designation">Designation</label>
-            <select class="select" id="create-designation" name="departmentID" required>
-              @foreach ($roles as $role)
-                <option
-                  value="{{ $role->title }}"
-                  @selected(old('_form') === 'create' && (string) old('title') === (string) $role->title)>
-                  {{ $role->title }}
-                </option>
-              @endforeach
-            </select>
-          </div>
 
 
           <div class="employee-field">
