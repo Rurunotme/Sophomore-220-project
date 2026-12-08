@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <title>Paycheck #{{ $paycheck->paycheckID }} — {{ $paycheck->employeeName }}</title>
+    <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}">
     <style>
         body {
             font-family: Inter, system-ui, sans-serif;
