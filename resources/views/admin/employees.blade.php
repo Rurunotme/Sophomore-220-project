@@ -458,6 +458,32 @@
       background: var(--background);
     }
 
+    .reset-filter {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      justify-self: start;
+      height: 24px;
+      padding: 0 8px;
+      border: 1px solid #e5e9f0;
+      border-radius: 6px;
+      background: #fff;
+      color: #344054;
+      font-size: 9px;
+      font-weight: 500;
+      text-decoration: none;
+    }
+
+    .reset-filter:hover {
+      border-color: #cfd5df;
+      background: #f7f8fb;
+    }
+
+    openCreateButton.addEventListener('click', function () {
+          createForm.reset();
+          createDialog.showModal();
+        });
+
     .employee-edit-fieldset {
       display: grid;
       gap: 12px;
@@ -890,6 +916,9 @@
         <option value="absent" @selected(request('attendance') === 'absent')>Absent</option>
         <option value="leave" @selected(request('attendance') === 'leave')>On leave</option>
       </select>
+
+      <!-- Reset button ------------------------------------------------  -->
+      <a class="reset-filter" href="{{ route('admin.employees') }}">Reset</a>
     </form>
       <!-- Employees ------------------------------------------------  -->
     <div id="employee-list-container">
