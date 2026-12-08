@@ -397,21 +397,6 @@
       line-height: 16px;
     }
 
-    .remember {
-      display: inline-flex;
-      align-items: center;
-      gap: 9px;
-      color: var(--muted);
-      cursor: pointer;
-    }
-
-    .remember input {
-      width: 16px;
-      height: 16px;
-      margin: 0;
-      accent-color: var(--purple);
-    }
-
     .forgot {
       font-weight: 500;
     }
@@ -690,16 +675,6 @@
                 Show
               </button>
             </div>
-          </div>
-
-          <div class="form-options">
-            <label class="remember">
-              <input type="checkbox" name="remember" />
-              Remember me
-            </label>
-            <a class="forgot" href="/forgot-password">
-              Forgot password?
-            </a>
           </div>
 
           <button class="submit" type="submit">

@@ -43,7 +43,7 @@ class WebController extends Controller
             'password' => ['required', 'string'],
         ]);
 
-        if (Auth::attempt($validated, $request->boolean('remember'))) {
+        if (Auth::attempt($validated)) {
             $request->session()->regenerate();
             $user = Auth::user();
 
