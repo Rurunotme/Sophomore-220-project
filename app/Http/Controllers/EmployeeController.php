@@ -4,13 +4,14 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-
+use App\Models\Employee;
+use App\Models\EmployeeTimePunch;
+use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
 use App\Models\LeaveRequest;
 use App\Models\Department;
-use App\Models\Employee;
 use App\Models\EmployeePaycheck;
 use App\Models\Role;
-use Carbon\Carbon;
 
 
 class EmployeeController extends Controller
@@ -33,13 +34,123 @@ class EmployeeController extends Controller
         return view('employee.workspace', compact('user'));
     }
 
-    public function attendance(){
+    public function attendance(Request $request){
         if (!$user = $this->getEmployeeUser()) {
             return redirect('/login');
         }
 
-        return view('employee.attendance', compact('user'));
+       $request->validate([
+        'from' => ['nullable', 'date'],
+        'to'   => ['nullable', 'date', 'after_or_equal:from'],
+    ]);
+    $from = $request->query('from', now()->startOfMonth()->toDateString());
+    $to   = $request->query('to', now()->toDateString());
+
+    $openPunch = EmployeeTimePunch::where('employeeID', $user->employeeID)
+        ->whereNull('punchout')
+        ->orderByDesc('punchIn')
+        ->first();    
+        // Hours summaries (a punch that is still open counts up to "now")
+    $weekStart  = now()->startOfWeek();
+    $monthStart = now()->startOfMonth();
+
+    $recent = EmployeeTimePunch::where('employeeID', $user->employeeID)
+        ->where('punchIn', '>=', $monthStart->copy()->min($weekStart))
+        ->get();
+
+    $minutesSince = function (Carbon $since) use ($recent) {
+        $seconds = $recent
+            ->filter(fn ($p) => Carbon::parse($p->punchIn)->gte($since))
+            ->sum(function ($p) {
+                $in  = Carbon::parse($p->punchIn);
+                $out = $p->punchout ? Carbon::parse($p->punchout) : now();
+                return max(0, $in->diffInSeconds($out));
+            });
+
+        return (int) round($seconds / 60);
+    };
+
+    $todayMinutes = $minutesSince(now()->startOfDay());
+    $weekMinutes  = $minutesSince($weekStart);
+    $monthMinutes = $minutesSince($monthStart);
+
+    $punches = EmployeeTimePunch::where('employeeID', $user->employeeID)
+        ->whereDate('punchIn', '>=', $from)
+        ->whereDate('punchIn', '<=', $to)
+        ->orderByDesc('punchIn')
+        ->paginate(10)
+        ->withQueryString();
+
+    return view('employee.attendance', compact(
+        'user', 'openPunch', 'punches', 'from', 'to',
+        'todayMinutes', 'weekMinutes', 'monthMinutes'
+    ));
+}
+public function clockIn(){
+    if (!$user = $this->getEmployeeUser()) {
+        return redirect('/login');
     }
+
+    $clockedIn = DB::transaction(function () use ($user) {
+        // Lock the employee row so a double-click can't create two open punches
+        Employee::where('employeeID', $user->employeeID)->lockForUpdate()->first();
+
+        $alreadyOpen = EmployeeTimePunch::where('employeeID', $user->employeeID)
+            ->whereNull('punchout')
+            ->exists();
+
+        if ($alreadyOpen) {
+            return false;
+        }
+
+        EmployeeTimePunch::create([
+            'employeeID' => $user->employeeID,
+            'punchIn'    => now(),
+        ]);
+
+        return true;
+    });
+
+    return redirect()->route('employee.attendance')->with(
+        $clockedIn ? 'status' : 'error',
+        $clockedIn ? 'You are clocked in. Have a good shift!' : 'You are already clocked in.'
+    );
+}
+
+    public function clockOut(){
+    if (!$user = $this->getEmployeeUser()) {
+        return redirect('/login');
+    }
+
+    $error = DB::transaction(function () use ($user) {
+        Employee::where('employeeID', $user->employeeID)->lockForUpdate()->first();
+
+        $punch = EmployeeTimePunch::where('employeeID', $user->employeeID)
+            ->whereNull('punchout')
+            ->orderByDesc('punchIn')
+            ->first();
+
+        if (!$punch) {
+            return 'You are not clocked in.';
+        }
+
+        $now = now();
+
+        // The table has CHECK (punchout > punchIn), so same-second punches would error
+        if ($now->timestamp <= Carbon::parse($punch->punchIn)->timestamp) {
+            return 'Please wait a moment before clocking out.';
+        }
+
+        $punch->update(['punchout' => $now]);
+
+        return null;
+    });
+
+    return redirect()->route('employee.attendance')->with(
+        $error ? 'error' : 'status',
+        $error ?? 'You are clocked out. See you next time!'
+    );
+}
 
     public function payslips(Request $request){
         if (!$user = $this->getEmployeeUser()) {
