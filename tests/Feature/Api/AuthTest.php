@@ -30,7 +30,7 @@ test('a user can authenticate, access their profile, and revoke their token', fu
     $login = $this->postJson('/api/login', [
         'email' => $user->email,
         'password' => 'password123',
-        'device_name' => 'test-device',
+        '-' => 'test-device',
     ]);
 
     $login->assertOk()->assertJsonStructure(['user', 'token']);
