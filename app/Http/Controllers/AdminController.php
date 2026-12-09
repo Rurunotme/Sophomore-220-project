@@ -7,6 +7,8 @@ use App\Models\Role;
 use App\Models\Employee;
 use App\Models\ProfilePicture;
 use App\Models\LeaveRequest;
+use App\Models\EmployeeSchedule;
+use App\Models\EmployeeShift;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use App\Models\EmployeeTimePunch;
@@ -1272,5 +1274,465 @@ class AdminController extends Controller
         return redirect()
             ->back()
             ->with('status', 'Employee created.');
+    }
+
+    public function scheduling(Request $request)
+    {
+        if (!$user = $this->getAdminUser()) {
+            return redirect('/login');
+        }
+
+        $request->validate([
+            'employee_id' => ['nullable', 'integer'],
+            'month'       => ['nullable', 'regex:/^\d{4}-(0[1-9]|1[0-2])$/'],
+            'date'        => ['nullable', 'date_format:Y-m-d'],
+            'department'  => ['nullable', 'integer'],
+            'q'           => ['nullable', 'string', 'max:100'],
+        ]);
+
+        $departments = Department::where('departmentID', '!=', 1)
+            ->orderBy('departmentName')
+            ->get(['departmentID', 'departmentName']);
+
+        $employees = Employee::query()
+            ->leftJoin('departments', 'employees.departmentID', '=', 'departments.departmentID')
+            ->leftJoin('roles', 'employees.roleID', '=', 'roles.roleID')
+            ->leftJoin('profile_pictures', 'employees.employeeID', '=', 'profile_pictures.employeeID')
+            ->where('employees.roleID', '!=', 1)
+            ->select(
+                'employees.employeeID',
+                'employees.name',
+                'employees.email',
+                'employees.departmentID',
+                'employees.isCurrentEmployee',
+                'departments.departmentName',
+                'roles.title as roleTitle'
+            )
+            ->selectRaw('profile_pictures.employeeID as profilePictureID')
+            ->orderByDesc('employees.isCurrentEmployee')
+            ->orderBy('employees.name')
+            ->get();
+
+        $departmentFilter = $request->filled('department') ? (int) $request->query('department') : null;
+        $searchFilter = trim((string) $request->query('q', ''));
+
+        $filteredEmployees = $employees->filter(function ($emp) use ($departmentFilter, $searchFilter) {
+            if ($departmentFilter !== null && (int) $emp->departmentID !== $departmentFilter) {
+                return false;
+            }
+
+            if ($searchFilter !== '') {
+                $needle = mb_strtolower($searchFilter);
+                $haystack = mb_strtolower(
+                    ($emp->name ?? '') . ' ' .
+                    ($emp->email ?? '') . ' ' .
+                    ($emp->roleTitle ?? '') . ' ' .
+                    ($emp->departmentName ?? '')
+                );
+
+                if (!str_contains($haystack, $needle)) {
+                    return false;
+                }
+            }
+
+            return true;
+        })->values();
+
+        $requestedEmployeeId = $request->query('employee_id');
+        $selectedEmployee = $requestedEmployeeId
+            ? $employees->firstWhere('employeeID', (int) $requestedEmployeeId)
+            : ($filteredEmployees->first() ?? $employees->first());
+
+        $now = now();
+        $todayStr = $now->toDateString();
+        $month = $request->query('month', $now->format('Y-m'));
+        $calStart = Carbon::createFromFormat('Y-m', $month)->startOfMonth();
+        $calEnd = $calStart->copy()->endOfMonth();
+
+        $shiftsByDate = [];
+        $punchesByDate = [];
+        $leavesByDate = [];
+        $monthlySummary = [
+            'scheduled_shifts'  => 0,
+            'scheduled_minutes' => 0,
+            'worked_minutes'    => 0,
+            'scheduled_days'    => 0,
+            'worked_days'       => 0,
+            'leave_days'        => 0,
+        ];
+
+        if ($selectedEmployee) {
+            $monthShifts = EmployeeShift::join('employee_schedules', 'employee_shifts.scheduleID', '=', 'employee_schedules.scheduleID')
+                ->where('employee_schedules.employeeID', $selectedEmployee->employeeID)
+                ->where('employee_shifts.startTime', '>=', $calStart->copy()->startOfDay())
+                ->where('employee_shifts.startTime', '<=', $calEnd->copy()->endOfDay())
+                ->orderBy('employee_shifts.startTime')
+                ->select(
+                    'employee_shifts.shiftID',
+                    'employee_shifts.startTime',
+                    'employee_shifts.endTime'
+                )
+                ->get();
+
+            foreach ($monthShifts as $shift) {
+                $sStart = Carbon::parse($shift->startTime);
+                $sEnd = Carbon::parse($shift->endTime);
+                $dateKey = $sStart->toDateString();
+                $mins = max(0, (int) round($sStart->diffInSeconds($sEnd) / 60));
+
+                $monthlySummary['scheduled_shifts']++;
+                $monthlySummary['scheduled_minutes'] += $mins;
+
+                $shiftsByDate[$dateKey][] = [
+                    'id'          => $shift->shiftID,
+                    'date'        => $dateKey,
+                    'start_24'    => $sStart->format('H:i'),
+                    'end_24'      => $sEnd->format('H:i'),
+                    'start_label' => $sStart->format('g:i A'),
+                    'end_label'   => $sEnd->format('g:i A'),
+                    'compact'     => $sStart->format('g:ia') . '–' . $sEnd->format('g:ia'),
+                    'range'       => $sStart->format('g:i A') . ' – ' . $sEnd->format('g:i A'),
+                    'duration'    => intdiv($mins, 60) . 'h ' . ($mins % 60) . 'm',
+                    'is_editable' => (bool) $selectedEmployee->isCurrentEmployee && $dateKey >= $todayStr,
+                    'update_url'  => route('admin.scheduling.shifts.update', $shift->shiftID),
+                    'delete_url'  => route('admin.scheduling.shifts.destroy', $shift->shiftID),
+                ];
+            }
+
+            $monthPunches = EmployeeTimePunch::where('employeeID', $selectedEmployee->employeeID)
+                ->where('punchIn', '>=', $calStart->copy()->startOfDay())
+                ->where('punchIn', '<=', $calEnd->copy()->endOfDay())
+                ->orderBy('punchIn')
+                ->get();
+
+            foreach ($monthPunches as $punch) {
+                $pIn = Carbon::parse($punch->punchIn);
+                $pOut = $punch->punchout ? Carbon::parse($punch->punchout) : null;
+                $dateKey = $pIn->toDateString();
+
+                $endForCalc = $pOut ?? ($pIn->isToday() ? $now : null);
+                $mins = $endForCalc ? max(0, (int) round($pIn->diffInSeconds($endForCalc) / 60)) : 0;
+                $monthlySummary['worked_minutes'] += $mins;
+
+                $punchesByDate[$dateKey][] = [
+                    'in_label'  => $pIn->format('g:i A'),
+                    'out_label' => $pOut ? $pOut->format('g:i A') : ($pIn->isToday() ? 'In progress' : 'Missing out'),
+                    'compact'   => $pIn->format('g:ia') . '–' . ($pOut ? $pOut->format('g:ia') : 'open'),
+                    'range'     => $pIn->format('g:i A') . ' – ' . ($pOut ? $pOut->format('g:i A') : ($pIn->isToday() ? 'In progress' : 'Missing clock-out')),
+                    'duration'  => $endForCalc ? (intdiv($mins, 60) . 'h ' . ($mins % 60) . 'm') : '—',
+                    'is_open'   => $pOut === null,
+                ];
+            }
+
+            // Approved leave requests overlapping the selected month [leaveDate, returnDate)
+            $approvedLeaves = LeaveRequest::where('employeeID', $selectedEmployee->employeeID)
+                ->where('status', 'Approved')
+                ->whereDate('leaveDate', '<=', $calEnd->toDateString())
+                ->whereDate('returnDate', '>=', $calStart->toDateString())
+                ->orderBy('leaveDate')
+                ->get();
+
+            foreach ($approvedLeaves as $leave) {
+                $leaveStart = Carbon::parse($leave->leaveDate)->startOfDay();
+                $leaveReturn = Carbon::parse($leave->returnDate)->startOfDay();
+                $lastDayOff = $leaveReturn->gt($leaveStart)
+                    ? $leaveReturn->copy()->subDay()
+                    : $leaveStart->copy();
+
+                $rangeLabel = $this->formatLeaveDateRange($leaveStart, $leaveReturn);
+                $returnLabel = $leaveReturn->format('M j, Y');
+
+                $cursor = $leaveStart->copy()->max($calStart->copy()->startOfDay());
+                $limit = $lastDayOff->copy()->min($calEnd->copy()->startOfDay());
+
+                while ($cursor->lte($limit)) {
+                    $dateKey = $cursor->toDateString();
+                    $leavesByDate[$dateKey][] = [
+                        'id'           => $leave->requestID,
+                        'date_range'   => $rangeLabel,
+                        'return_label' => $returnLabel,
+                        'reason'       => $leave->reason ?? '',
+                    ];
+                    $cursor->addDay();
+                }
+            }
+
+            $monthlySummary['scheduled_days'] = count($shiftsByDate);
+            $monthlySummary['worked_days'] = count($punchesByDate);
+            $monthlySummary['leave_days'] = count($leavesByDate);
+        }
+
+        $requestedDate = $request->query('date');
+        if ($requestedDate && str_starts_with($requestedDate, $month . '-')) {
+            $selectedDate = $requestedDate;
+        } elseif ($calStart->isSameMonth($now)) {
+            $selectedDate = $todayStr;
+        } elseif (!empty($shiftsByDate)) {
+            $selectedDate = array_key_first($shiftsByDate);
+        } else {
+            $selectedDate = $calStart->toDateString();
+        }
+
+        $calendar = [
+            'month'         => $month,
+            'label'         => $calStart->format('F Y'),
+            'prev_month'    => $calStart->copy()->subMonth()->format('Y-m'),
+            'next_month'    => $calStart->copy()->addMonth()->format('Y-m'),
+            'leading_empty' => $calStart->dayOfWeek,
+            'days_in_month' => $calStart->daysInMonth,
+            'today'         => $todayStr,
+            'selected_date' => $selectedDate,
+        ];
+
+        return view('admin.scheduling', compact(
+            'user',
+            'departments',
+            'employees',
+            'selectedEmployee',
+            'departmentFilter',
+            'searchFilter',
+            'shiftsByDate',
+            'punchesByDate',
+            'leavesByDate',
+            'monthlySummary',
+            'calendar'
+        ));
+    }
+
+    public function storeShift(Request $request)
+    {
+        if (!$this->getAdminUser()) {
+            return redirect('/login');
+        }
+
+        $validated = $request->validate([
+            'employeeID' => ['required', 'integer', 'exists:employees,employeeID'],
+            'shift_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:today'],
+            'start_time' => ['required', 'date_format:H:i'],
+            'end_time'   => ['required', 'date_format:H:i', 'after:start_time'],
+        ]);
+
+        $employee = Employee::where('employeeID', $validated['employeeID'])
+            ->where('roleID', '!=', 1)
+            ->firstOrFail();
+
+        if (!$employee->isCurrentEmployee) {
+            return redirect()
+                ->route('admin.scheduling', [
+                    'employee_id' => $employee->employeeID,
+                    'month'       => substr($validated['shift_date'], 0, 7),
+                    'date'        => $validated['shift_date'],
+                ])
+                ->with('error', 'Cannot add shifts for an inactive employee.');
+        }
+
+        $startDateTime = Carbon::createFromFormat('Y-m-d H:i', $validated['shift_date'] . ' ' . $validated['start_time']);
+        $endDateTime = Carbon::createFromFormat('Y-m-d H:i', $validated['shift_date'] . ' ' . $validated['end_time']);
+
+        $overlappingLeave = $this->findOverlappingApprovedLeave($employee->employeeID, $startDateTime, $endDateTime);
+        if ($overlappingLeave) {
+            return redirect()
+                ->route('admin.scheduling', [
+                    'employee_id' => $employee->employeeID,
+                    'month'       => $startDateTime->format('Y-m'),
+                    'date'        => $validated['shift_date'],
+                ])
+                ->with('error', 'Cannot schedule shift: ' . $employee->name . ' has approved leave (' . $overlappingLeave['date_range'] . ') during this time.');
+        }
+
+        $hasOverlap = EmployeeShift::join('employee_schedules', 'employee_shifts.scheduleID', '=', 'employee_schedules.scheduleID')
+            ->where('employee_schedules.employeeID', $employee->employeeID)
+            ->where('employee_shifts.startTime', '<', $endDateTime->toDateTimeString())
+            ->where('employee_shifts.endTime', '>', $startDateTime->toDateTimeString())
+            ->exists();
+
+        if ($hasOverlap) {
+            return redirect()
+                ->route('admin.scheduling', [
+                    'employee_id' => $employee->employeeID,
+                    'month'       => $startDateTime->format('Y-m'),
+                    'date'        => $validated['shift_date'],
+                ])
+                ->with('error', 'This shift overlaps with an existing shift for ' . $employee->name . '.');
+        }
+
+        $schedule = EmployeeSchedule::where('employeeID', $employee->employeeID)
+            ->whereYear('scheduleMonth', $startDateTime->year)
+            ->whereMonth('scheduleMonth', $startDateTime->month)
+            ->first()
+            ?? EmployeeSchedule::create([
+                'employeeID'    => $employee->employeeID,
+                'scheduleMonth' => $startDateTime->copy()->startOfMonth()->toDateString(),
+            ]);
+
+        EmployeeShift::create([
+            'scheduleID' => $schedule->scheduleID,
+            'startTime'  => $startDateTime->toDateTimeString(),
+            'endTime'    => $endDateTime->toDateTimeString(),
+        ]);
+
+        return redirect()
+            ->route('admin.scheduling', [
+                'employee_id' => $employee->employeeID,
+                'month'       => $startDateTime->format('Y-m'),
+                'date'        => $validated['shift_date'],
+            ])
+            ->with('status', 'Shift scheduled for ' . $startDateTime->format('M j, Y') . ' (' . $startDateTime->format('g:i A') . ' – ' . $endDateTime->format('g:i A') . ').');
+    }
+
+    public function updateShift(Request $request, int $shiftID)
+    {
+        if (!$this->getAdminUser()) {
+            return redirect('/login');
+        }
+
+        $shift = EmployeeShift::with('schedule')->findOrFail($shiftID);
+        $employeeID = (int) $shift->schedule->employeeID;
+
+        if (Carbon::parse($shift->startTime)->lt(today())) {
+            return redirect()
+                ->route('admin.scheduling', [
+                    'employee_id' => $employeeID,
+                    'month'       => Carbon::parse($shift->startTime)->format('Y-m'),
+                    'date'        => Carbon::parse($shift->startTime)->toDateString(),
+                ])
+                ->with('error', 'Past shifts cannot be edited.');
+        }
+
+        $validated = $request->validate([
+            'shift_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:today'],
+            'start_time' => ['required', 'date_format:H:i'],
+            'end_time'   => ['required', 'date_format:H:i', 'after:start_time'],
+        ]);
+
+        $startDateTime = Carbon::createFromFormat('Y-m-d H:i', $validated['shift_date'] . ' ' . $validated['start_time']);
+        $endDateTime = Carbon::createFromFormat('Y-m-d H:i', $validated['shift_date'] . ' ' . $validated['end_time']);
+
+        $overlappingLeave = $this->findOverlappingApprovedLeave($employeeID, $startDateTime, $endDateTime);
+        if ($overlappingLeave) {
+            return redirect()
+                ->route('admin.scheduling', [
+                    'employee_id' => $employeeID,
+                    'month'       => $startDateTime->format('Y-m'),
+                    'date'        => $validated['shift_date'],
+                ])
+                ->with('error', 'Cannot schedule shift: this employee has approved leave (' . $overlappingLeave['date_range'] . ') during this time.');
+        }
+
+        $hasOverlap = EmployeeShift::join('employee_schedules', 'employee_shifts.scheduleID', '=', 'employee_schedules.scheduleID')
+            ->where('employee_schedules.employeeID', $employeeID)
+            ->where('employee_shifts.shiftID', '!=', $shift->shiftID)
+            ->where('employee_shifts.startTime', '<', $endDateTime->toDateTimeString())
+            ->where('employee_shifts.endTime', '>', $startDateTime->toDateTimeString())
+            ->exists();
+
+        if ($hasOverlap) {
+            return redirect()
+                ->route('admin.scheduling', [
+                    'employee_id' => $employeeID,
+                    'month'       => $startDateTime->format('Y-m'),
+                    'date'        => $validated['shift_date'],
+                ])
+                ->with('error', 'Updated times overlap with another shift on that date.');
+        }
+
+        $targetSchedule = EmployeeSchedule::where('employeeID', $employeeID)
+            ->whereYear('scheduleMonth', $startDateTime->year)
+            ->whereMonth('scheduleMonth', $startDateTime->month)
+            ->first()
+            ?? EmployeeSchedule::create([
+                'employeeID'    => $employeeID,
+                'scheduleMonth' => $startDateTime->copy()->startOfMonth()->toDateString(),
+            ]);
+
+        $shift->update([
+            'scheduleID' => $targetSchedule->scheduleID,
+            'startTime'  => $startDateTime->toDateTimeString(),
+            'endTime'    => $endDateTime->toDateTimeString(),
+        ]);
+
+        return redirect()
+            ->route('admin.scheduling', [
+                'employee_id' => $employeeID,
+                'month'       => $startDateTime->format('Y-m'),
+                'date'        => $validated['shift_date'],
+            ])
+            ->with('status', 'Shift updated.');
+    }
+
+    private function findOverlappingApprovedLeave(int $employeeID, Carbon $shiftStart, Carbon $shiftEnd): ?array
+    {
+        $leaves = LeaveRequest::where('employeeID', $employeeID)
+            ->where('status', 'Approved')
+            ->whereDate('leaveDate', '<=', $shiftEnd->toDateString())
+            ->whereDate('returnDate', '>=', $shiftStart->toDateString())
+            ->get();
+
+        foreach ($leaves as $leave) {
+            $leaveStart = Carbon::parse($leave->leaveDate)->startOfDay();
+            $leaveReturn = Carbon::parse($leave->returnDate)->startOfDay();
+            // Leave runs from leaveDate 00:00 up to returnDate 00:00 (or full day if leaveDate == returnDate)
+            $leaveEndExclusive = $leaveReturn->gt($leaveStart)
+                ? $leaveReturn->copy()
+                : $leaveStart->copy()->addDay();
+
+            if ($shiftStart->lt($leaveEndExclusive) && $shiftEnd->gt($leaveStart)) {
+                return [
+                    'id'         => $leave->requestID,
+                    'date_range' => $this->formatLeaveDateRange($leaveStart, $leaveReturn),
+                    'reason'     => $leave->reason ?? '',
+                ];
+            }
+        }
+
+        return null;
+    }
+
+    private function formatLeaveDateRange(Carbon $start, Carbon $return): string
+    {
+        if ($start->isSameDay($return)) {
+            return $start->format('M j, Y');
+        }
+
+        if ($start->year === $return->year && $start->month === $return->month) {
+            return $start->format('M j') . '–' . $return->format('j, Y');
+        }
+
+        if ($start->year === $return->year) {
+            return $start->format('M j') . ' – ' . $return->format('M j, Y');
+        }
+
+        return $start->format('M j, Y') . ' – ' . $return->format('M j, Y');
+    }
+
+    public function destroyShift(int $shiftID)
+    {
+        if (!$this->getAdminUser()) {
+            return redirect('/login');
+        }
+
+        $shift = EmployeeShift::with('schedule')->findOrFail($shiftID);
+        $employeeID = (int) $shift->schedule->employeeID;
+        $shiftDate = Carbon::parse($shift->startTime);
+
+        if ($shiftDate->lt(today())) {
+            return redirect()
+                ->route('admin.scheduling', [
+                    'employee_id' => $employeeID,
+                    'month'       => $shiftDate->format('Y-m'),
+                    'date'        => $shiftDate->toDateString(),
+                ])
+                ->with('error', 'Past shifts cannot be removed.');
+        }
+
+        $shift->delete();
+
+        return redirect()
+            ->route('admin.scheduling', [
+                'employee_id' => $employeeID,
+                'month'       => $shiftDate->format('Y-m'),
+                'date'        => $shiftDate->toDateString(),
+            ])
+            ->with('status', 'Shift removed from schedule.');
     }
 }

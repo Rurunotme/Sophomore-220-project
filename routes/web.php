@@ -32,6 +32,10 @@ Route::prefix('admin')->name('admin.')->middleware(['auth'])->group(function () 
     Route::delete('/employees/{employeeID}/profile', [AdminController::class, 'deleteProfilePicture'])->name('employees.delete-profilePicture');
     Route::post('/employees/{employeeID}/edit-profile', [AdminController::class, 'editProfile'])->name('employees.edit-profile');
     Route::post('/employees', [AdminController::class, 'storeEmployee'])->name('employees.store');
+    Route::get('/scheduling', [AdminController::class, 'scheduling'])->name('scheduling');
+    Route::post('/scheduling/shifts', [AdminController::class, 'storeShift'])->name('scheduling.shifts.store');
+    Route::put('/scheduling/shifts/{shiftID}', [AdminController::class, 'updateShift'])->name('scheduling.shifts.update');
+    Route::delete('/scheduling/shifts/{shiftID}', [AdminController::class, 'destroyShift'])->name('scheduling.shifts.destroy');
 });
 
 Route::prefix('employee')->name('employee.')->middleware(['auth'])->group(function () {
