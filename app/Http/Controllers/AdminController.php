@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Department;
+use App\Models\Role;
 use App\Models\Employee;
 use App\Models\ProfilePicture;
 use App\Models\LeaveRequest;
@@ -19,7 +20,7 @@ class AdminController extends Controller
 {
     private const LATE_AFTER = '09:05'; // clock in after this time = "Late"
     private const PER_PAGE = 15;        // how many rows show per page
-    private const DEDUCTION_RATE = 0.07;
+    public const DEDUCTION_RATE = 0.07;
 
     private function getAdminUser(){
         $user = Auth::user();
@@ -190,6 +191,29 @@ class AdminController extends Controller
             ->whereDate('leave_requests.leaveDate', '<=', $currentDateNow)
             ->whereDate('leave_requests.returnDate', '>=', $currentDateNow);
 
+        $punchTodayExistsSubquery = EmployeeTimePunch::query()
+            ->selectRaw('1')
+            ->whereColumn('employee_time_punches.employeeID', 'employees.employeeID')
+            ->whereDate('employee_time_punches.punchIn', $currentDateNow)
+            ->limit(1);
+
+        $salaryChangeEffectiveAt = now()->endOfDay()->toDateTimeString();
+        $annualSalarySql = "(COALESCE(
+            (SELECT CASE
+                WHEN salary_changes.newSalaryType = 'salary' THEN salary_changes.newSalary
+                ELSE salary_changes.newSalary * COALESCE(roles.regHoursPerWeek, 40) * 52
+            END
+            FROM salary_changes
+            WHERE salary_changes.employeeID = employees.employeeID
+                AND salary_changes.updateTime <= ?
+            ORDER BY salary_changes.updateTime DESC, salary_changes.salaryUpdateID DESC
+            LIMIT 1),
+            CASE
+                WHEN roles.isSalary = 1 THEN roles.salary
+                ELSE roles.salary * COALESCE(roles.regHoursPerWeek, 40) * 52
+            END
+        ))";
+
         $employees = Employee::query()
             ->leftJoin('departments', 'employees.departmentID', '=', 'departments.departmentID')
             ->leftJoin('roles', 'employees.roleID', '=', 'roles.roleID')
@@ -197,6 +221,8 @@ class AdminController extends Controller
             ->select('employees.*', 'departments.departmentName', 'roles.title as designation')
             ->selectRaw('profile_pictures.employeeID as profilePictureID')
             ->selectSub($onLeaveSubquery, 'onLeave')
+            ->selectSub($punchTodayExistsSubquery, 'hasPunchedToday')
+            // search bar ------------
             ->when($request->filled('search'), function ($query) use ($request) {
                 $search = trim((string) $request->input('search'));
 
@@ -205,19 +231,44 @@ class AdminController extends Controller
                         ->orWhere('employees.email', 'like', "%{$search}%");
                 });
             })
+            // departments ------------
             ->when($request->filled('department'), function ($query) use ($request) {
                 $query->where('employees.departmentID', $request->input('department'));
             })
-            ->when($request->filled('status'), function ($query) use ($request, $leaveExistsSubquery) {
-                $status = $request->input('status');
+            // designation ------------
+            ->when($request->filled('designation'), function ($query) use ($request) {
+                $query->where('employees.roleID', $request->input('designation'));
+            })
+            // annualized salary ranges ------------
+            ->when(in_array($request->input('salary'), ['under_25000', '25000_49999', '50000_74999', '75000_plus'], true), function ($query) use ($request, $annualSalarySql, $salaryChangeEffectiveAt) {
+                $salaryRange = $request->input('salary');
 
-                if ($status === 'active') {
-                    $query->where('employees.isCurrentEmployee', true)
-                        ->whereNotExists($leaveExistsSubquery);
-                } elseif ($status === 'leave') {
-                    $query->whereExists($leaveExistsSubquery);
-                } elseif ($status === 'inactive') {
-                    $query->where('employees.isCurrentEmployee', false)
+                if ($salaryRange === 'under_25000') {
+                    $query->whereRaw("{$annualSalarySql} < ?", [$salaryChangeEffectiveAt, 25000]);
+                } elseif ($salaryRange === '25000_49999') {
+                    $query->whereRaw("{$annualSalarySql} >= ? AND {$annualSalarySql} < ?", [
+                        $salaryChangeEffectiveAt, 25000, $salaryChangeEffectiveAt, 50000,
+                    ]);
+                } elseif ($salaryRange === '50000_74999') {
+                    $query->whereRaw("{$annualSalarySql} >= ? AND {$annualSalarySql} < ?", [
+                        $salaryChangeEffectiveAt, 50000, $salaryChangeEffectiveAt, 75000,
+                    ]);
+                } else {
+                    $query->whereRaw("{$annualSalarySql} >= ?", [$salaryChangeEffectiveAt, 75000]);
+                }
+            })
+            // today's attendance ------------
+            ->when(in_array($request->input('attendance'), ['present', 'absent', 'leave'], true), function ($query) use ($request, $leaveExistsSubquery, $punchTodayExistsSubquery) {
+                $query->where('employees.isCurrentEmployee', true)
+                    ->where('employees.roleID', '!=', 1);
+
+                if ($request->input('attendance') === 'present') {
+                    $query->whereExists($punchTodayExistsSubquery);
+                } elseif ($request->input('attendance') === 'leave') {
+                    $query->whereNotExists($punchTodayExistsSubquery)
+                        ->whereExists($leaveExistsSubquery);
+                } else {
+                    $query->whereNotExists($punchTodayExistsSubquery)
                         ->whereNotExists($leaveExistsSubquery);
                 }
             })
@@ -226,11 +277,12 @@ class AdminController extends Controller
             ->withQueryString();
 
         $departments = Department::query()->orderBy('departmentName')->get();
-        return view('admin.employees', compact('user', 'employees', 'departments'));
+        $roles = Role::query()->orderBy('title')->get();
+        return view('admin.employees', compact('user', 'employees', 'departments', 'roles'));
     }
     public function attendance(Request $request){
     // only admins are allowed here
-    if (!$user = $this->getAdminUser()) {
+        if (!$user = $this->getAdminUser()) {
             return redirect('/login');
         }
         
@@ -269,7 +321,7 @@ class AdminController extends Controller
         'statuses'     => ['Present', 'Late', 'On leave', 'Absent'],
     ]);
     }
-public function exportAttendance(Request $request): StreamedResponse
+    public function exportAttendance(Request $request): StreamedResponse
     {
         if (!$this->getAdminUser()) {
             abort(403);
@@ -521,12 +573,187 @@ public function exportAttendance(Request $request): StreamedResponse
         return intdiv($minutes, 60) . 'h ' . ($minutes % 60) . 'm';
     }
 
-    public function leaveRequests(){
+    private function formatAdminLeaveRequest(object $row): array
+    {
+        $start = Carbon::parse($row->leaveDate)->startOfDay();
+        $return = Carbon::parse($row->returnDate)->startOfDay();
+        $today = today();
+        $days = max(1, (int) $start->diffInDays($return));
+
+        if ($start->isSameDay($return)) {
+            $dateRange = $start->format('M j, Y');
+        } elseif ($start->year === $return->year && $start->month === $return->month) {
+            $dateRange = $start->format('M j') . '–' . $return->format('j, Y');
+        } elseif ($start->year === $return->year) {
+            $dateRange = $start->format('M j') . ' – ' . $return->format('M j, Y');
+        } else {
+            $dateRange = $start->format('M j, Y') . ' – ' . $return->format('M j, Y');
+        }
+
+        $status = $row->status ?? 'Pending';
+        $badgeClass = match ($status) {
+            'Approved' => 'badge-approved',
+            'Denied' => 'badge-denied',
+            default => 'badge-pending',
+        };
+
+        $name = $row->employeeName ?? 'Employee';
+        $initials = collect(explode(' ', trim($name)))
+            ->filter()
+            ->map(fn ($part) => strtoupper(substr($part, 0, 1)))
+            ->take(2)
+            ->join('');
+
+        return [
+            'id' => $row->requestID,
+            'employee_id' => $row->employeeID ?? null,
+            'name' => $name,
+            'initials' => $initials ?: 'E',
+            'email' => $row->employeeEmail ?? '',
+            'department' => $row->departmentName ?? 'Not assigned',
+            'role' => $row->roleTitle ?? 'Employee',
+            'has_picture' => !empty($row->profilePictureID),
+            'reason' => $row->reason ?? '',
+            'status' => $status,
+            'badge_class' => $badgeClass,
+            'date_range' => $dateRange,
+            'return_label' => $return->format('M j, Y'),
+            'days' => $days,
+            'is_active' => $start->lte($today) && ($return->gt($today) || $start->isSameDay($return)),
+            'is_past' => $return->lt($today),
+        ];
+    }
+
+    public function leaveRequests(Request $request){
         if (!$user = $this->getAdminUser()) {
             return redirect('/login');
         }
 
-        return view('admin.leave-requests', compact('user'));
+        $today = today()->toDateString();
+
+        $search = trim((string) $request->query('q', ''));
+        $departmentID = $request->query('department');
+
+        $allowedStatuses = ['Pending', 'Approved', 'Denied'];
+        $statusFilter = in_array($request->query('status'), $allowedStatuses, true)
+            ? $request->query('status')
+            : '';
+
+        $allowedTimeframes = ['current', 'past', 'all'];
+        $timeframe = in_array($request->query('timeframe'), $allowedTimeframes, true)
+            ? $request->query('timeframe')
+            : 'current';
+
+        $currentScope = LeaveRequest::join('employees', 'leave_requests.employeeID', '=', 'employees.employeeID')
+            ->where('employees.isCurrentEmployee', true)
+            ->whereDate('leave_requests.returnDate', '>=', $today);
+
+        $stats = [
+            'pending' => (clone $currentScope)->where('leave_requests.status', 'Pending')->count(),
+            'approved' => (clone $currentScope)->where('leave_requests.status', 'Approved')->count(),
+            'denied' => (clone $currentScope)->where('leave_requests.status', 'Denied')->count(),
+            'onLeaveToday' => LeaveRequest::join('employees', 'leave_requests.employeeID', '=', 'employees.employeeID')
+                ->where('employees.isCurrentEmployee', true)
+                ->where('leave_requests.status', 'Approved')
+                ->whereDate('leave_requests.leaveDate', '<=', $today)
+                ->where(function ($query) use ($today) {
+                    $query->whereDate('leave_requests.returnDate', '>', $today)
+                        ->orWhereColumn('leave_requests.leaveDate', 'leave_requests.returnDate');
+                })
+                ->distinct()
+                ->count('leave_requests.employeeID'),
+        ];
+
+        $requests = LeaveRequest::query()
+            ->join('employees', 'leave_requests.employeeID', '=', 'employees.employeeID')
+            ->leftJoin('departments', 'employees.departmentID', '=', 'departments.departmentID')
+            ->leftJoin('roles', 'employees.roleID', '=', 'roles.roleID')
+            ->leftJoin('profile_pictures', 'employees.employeeID', '=', 'profile_pictures.employeeID')
+            ->where('employees.isCurrentEmployee', true)
+            ->select(
+                'leave_requests.requestID',
+                'leave_requests.employeeID',
+                'leave_requests.reason',
+                'leave_requests.status',
+                'leave_requests.leaveDate',
+                'leave_requests.returnDate',
+                'employees.name as employeeName',
+                'employees.email as employeeEmail',
+                'departments.departmentName',
+                'roles.title as roleTitle'
+            )
+            ->selectRaw('profile_pictures.employeeID as profilePictureID')
+            ->when($timeframe === 'current', fn ($q) => $q->whereDate('leave_requests.returnDate', '>=', $today))
+            ->when($timeframe === 'past', fn ($q) => $q->whereDate('leave_requests.returnDate', '<', $today))
+            ->when($statusFilter !== '', fn ($q) => $q->where('leave_requests.status', $statusFilter))
+            ->when($departmentID, fn ($q) => $q->where('employees.departmentID', $departmentID))
+            ->when($search !== '', function ($q) use ($search) {
+                $q->where(function ($sub) use ($search) {
+                    $sub->where('employees.name', 'like', "%{$search}%")
+                        ->orWhere('employees.email', 'like', "%{$search}%")
+                        ->orWhere('leave_requests.reason', 'like', "%{$search}%");
+                });
+            })
+            ->orderByRaw("CASE WHEN leave_requests.status = 'Pending' THEN 0 WHEN leave_requests.status = 'Approved' THEN 1 ELSE 2 END")
+            ->orderBy('leave_requests.leaveDate')
+            ->orderBy('leave_requests.requestID')
+            ->paginate(self::PER_PAGE)
+            ->withQueryString()
+            ->through(fn ($row) => $this->formatAdminLeaveRequest($row));
+
+        $departments = Department::where('departmentID', '!=', 1)
+            ->orderBy('departmentName')
+            ->get();
+
+        return view('admin.leave-requests', [
+            'user' => $user,
+            'requests' => $requests,
+            'stats' => $stats,
+            'departments' => $departments,
+            'filters' => [
+                'q' => $search,
+                'department' => $departmentID,
+                'status' => $statusFilter,
+                'timeframe' => $timeframe,
+            ],
+        ]);
+    }
+
+    public function updateLeaveRequestStatus(Request $request, int $requestID)
+    {
+        if (!$user = $this->getAdminUser()) {
+            return redirect('/login');
+        }
+
+        $validated = $request->validate([
+            'status' => ['required', 'in:Approved,Denied'],
+        ]);
+
+        $db = LeaveRequest::query()->getConnection();
+
+        $leaveRequest = $db->table('leave_requests')
+            ->join('employees', 'leave_requests.employeeID', '=', 'employees.employeeID')
+            ->where('leave_requests.requestID', $requestID)
+            ->select(
+                'leave_requests.requestID',
+                'leave_requests.leaveDate',
+                'leave_requests.returnDate',
+                'employees.name as employeeName'
+            )
+            ->first();
+
+        abort_unless($leaveRequest, 404);
+
+        // Query builder update avoids missing created_at/updated_at column errors on leave_requests
+        $db->table('leave_requests')
+            ->where('requestID', $requestID)
+            ->update(['status' => $validated['status']]);
+
+        $formatted = $this->formatAdminLeaveRequest($leaveRequest);
+
+        return redirect()
+            ->back()
+            ->with('status', "{$validated['status']} leave request for {$leaveRequest->employeeName} ({$formatted['date_range']}).");
     }
 
     public function payroll(Request $request){
@@ -955,5 +1182,95 @@ public function exportAttendance(Request $request): StreamedResponse
         return response()->json([
             'url' => route('employee.picture', $employee->employeeID),
         ]);
+    }
+
+    // Deleting profile pictures ----------------------------------------------
+    public function deleteProfilePicture(int $employeeID)
+    {
+        if(!$this->getAdminUser()){
+            return response()->json(['message'=> 'Unauthorized.'],403);
+        }
+        $picture = ProfilePicture::where('employeeID', $employeeID)->first();
+        if(!$picture) {
+            return response()->json(['message'=>'Profile picture not found.'],404);
+        } 
+         $picture->delete();
+          return response()->json(['message'=>'Profile picture deleted successfully.']);
+         }
+
+    // Edit profile info ----------------------------------------------
+    public function editProfile(Request $request, int $employeeID)
+    {
+        if (!$user = $this->getAdminUser()) {
+            return redirect('/login');
+        }
+
+        $employee = Employee::findOrFail($employeeID);
+
+        $request->validate([
+            'isCurrentEmployee' => ['required', 'boolean'],
+        ]);
+
+        $isCurrentEmployee = $request->boolean('isCurrentEmployee');
+
+        // Setting to (or keeping as) inactive: ignore all other profile fields
+        if (!$isCurrentEmployee) {
+            if ($employee->isCurrentEmployee) {
+                $employee->update([
+                    'isCurrentEmployee' => 0,
+                ]);
+            }
+
+            return redirect()
+                ->back()
+                ->with('status', 'Employee marked as inactive.');
+        }
+
+        // Active (already true or changed to true): validate and update profile info
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'roleID' => ['required', 'integer', 'exists:roles,roleID'],
+            'departmentID' => ['nullable', 'integer', 'exists:departments,departmentID'],
+            'email' => [
+                'required',
+                'email',
+                'max:255',
+                'unique:employees,email,' . $employee->employeeID . ',employeeID',
+            ],
+            'phone' => ['required', 'string', 'max:20'],
+        ]);
+
+        $validated['isCurrentEmployee'] = 1;
+
+        $employee->update($validated);
+
+        return redirect()
+            ->back()
+            ->with('status', 'Employee profile updated.');
+    }
+
+    public function storeEmployee(Request $request)
+    {
+        if (!$user = $this->getAdminUser()) {
+            return redirect('/login');
+        }
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'email', 'max:255', 'unique:employees,email'],
+            'phone' => ['required', 'string', 'max:20'],
+            'password' => ['required', 'string', 'min:8'],
+            'departmentID' => ['required', 'integer', 'exists:departments,departmentID'],
+            'roleID' => ['required', 'integer', 'exists:roles,roleID'],
+        ]);
+
+        $validated['password'] = \Illuminate\Support\Facades\Hash::make($validated['password']);
+        $validated['isCurrentEmployee'] = 1;
+
+        Employee::create($validated);
+
+        return redirect()
+            ->back()
+            ->with('status', 'Employee created.');
     }
 }
