@@ -241,6 +241,17 @@ class AdminController extends Controller
             ->when($request->filled('designation'), function ($query) use ($request) {
                 $query->where('employees.roleID', $request->input('designation'));
             })
+            // employment status (all / active / inactive) ------------
+            ->when(in_array($request->input('status'), ['active', 'inactive', 'leave'], true), function ($query) use ($request, $leaveExistsSubquery) {
+                if ($request->input('status') === 'active') {
+                    $query->where('employees.isCurrentEmployee', true);
+                } elseif ($request->input('status') === 'inactive') {
+                    $query->where('employees.isCurrentEmployee', false);
+                } else {
+                    $query->where('employees.isCurrentEmployee', true)
+                        ->whereExists($leaveExistsSubquery);
+                }
+            })
             // annualized salary ranges ------------
             ->when(in_array($request->input('salary'), ['under_25000', '25000_49999', '50000_74999', '75000_plus'], true), function ($query) use ($request, $annualSalarySql, $salaryChangeEffectiveAt) {
                 $salaryRange = $request->input('salary');
@@ -282,6 +293,7 @@ class AdminController extends Controller
         $roles = Role::query()->orderBy('title')->get();
         return view('admin.employees', compact('user', 'employees', 'departments', 'roles'));
     }
+
     public function attendance(Request $request){
     // only admins are allowed here
         if (!$user = $this->getAdminUser()) {

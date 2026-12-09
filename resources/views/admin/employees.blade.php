@@ -917,6 +917,13 @@
         <option value="leave" @selected(request('attendance') === 'leave')>On leave</option>
       </select>
 
+      <label class="employee-visually-hidden" for="status-filter">Filter by employment status</label>
+      <select class="employee-filter" id="status-filter" name="status" onchange="this.form.submit()">
+        <option value="">Status: All</option>
+        <option value="active" @selected(request('status') === 'active')>Active</option>
+        <option value="inactive" @selected(request('status') === 'inactive')>Inactive</option>
+      </select>
+
       <!-- Reset button ------------------------------------------------  -->
       <a class="reset-filter" href="{{ route('admin.employees') }}">Reset</a>
     </form>
@@ -978,7 +985,9 @@
                     <span class="employee-status employee-status-absent">Absent</span>
                   @endif
                 </td>
-                <td class="employee-joined">Not recorded</td>
+                <td class="employee-joined">
+                  {{ $employee->created_at ? \Carbon\Carbon::parse($employee->created_at)->format('M j, Y') : 'Not recorded' }}
+                </td>
                 <td class="employee-row-actions" aria-hidden="true">
                   <button
                     class="employee-edit"
