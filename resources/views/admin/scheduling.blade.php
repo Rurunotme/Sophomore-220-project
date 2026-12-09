@@ -271,6 +271,11 @@
       border-color: #d6d0fc;
     }
 
+    .sched-day.has-leave {
+      background: #f6fbff;
+      border-color: #bae6fd;
+    }
+
     .sched-day.is-selected {
       border-color: var(--primary, #6554f5);
       background: var(--primary-light, #efecff);
@@ -326,6 +331,12 @@
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+    }
+
+    .sched-pill-leave {
+      background: #e0f2fe;
+      color: #0369a1;
+      border-left: 2px solid #0284c7;
     }
 
     .sched-pill-shift {
@@ -436,6 +447,11 @@
       background: var(--surface, #ffffff);
     }
 
+    .sched-item-card.is-leave {
+      border-color: #bae6fd;
+      background: #f6fbff;
+    }
+
     .sched-item-row {
       display: flex;
       align-items: center;
@@ -447,6 +463,19 @@
       font-size: 13px;
       font-weight: 600;
       color: var(--text, #182338);
+    }
+
+    .sched-item-sub {
+      margin: 4px 0 0;
+      font-size: 12px;
+      color: var(--muted, #647084);
+      line-height: 1.4;
+      overflow-wrap: anywhere;
+    }
+
+    .badge-leave {
+      background: #e0f2fe;
+      color: #0369a1;
     }
 
     .sched-item-actions {
@@ -487,6 +516,16 @@
       background: var(--surface, #ffffff);
       color: var(--muted, #647084);
       font-size: 13px;
+    }
+
+    .sched-leave-lock-note {
+      padding: 12px;
+      border: 1px solid #bae6fd;
+      border-radius: 8px;
+      background: #f6fbff;
+      color: #0369a1;
+      font-size: 13px;
+      line-height: 1.45;
     }
 
     .sched-form-card {
@@ -729,6 +768,9 @@
         <span class="stat-note">
           {{ $monthlySummary['scheduled_shifts'] }} {{ \Illuminate\Support\Str::plural('shift', $monthlySummary['scheduled_shifts']) }}
           across {{ $monthlySummary['scheduled_days'] }} {{ \Illuminate\Support\Str::plural('day', $monthlySummary['scheduled_days']) }}
+          @if ($monthlySummary['leave_days'] > 0)
+            · {{ $monthlySummary['leave_days'] }} {{ \Illuminate\Support\Str::plural('day', $monthlySummary['leave_days']) }} approved leave
+          @endif
         </span>
       </article>
 
@@ -745,7 +787,7 @@
       <div class="card-heading">
         <div>
           <h2 id="sched-cal-heading">{{ $selectedEmployee->name }} — {{ $calendar['label'] }}</h2>
-          <p>Click any date to inspect punched vs. scheduled hours or manage shifts for upcoming days.</p>
+          <p>Click any date to inspect punched vs. scheduled hours, approved leave, or upcoming shifts.</p>
         </div>
 
         <div class="sched-cal-nav">
@@ -794,6 +836,7 @@
                 $dateKey    = $calendar['month'] . '-' . str_pad((string) $day, 2, '0', STR_PAD_LEFT);
                 $dayShifts  = $shiftsByDate[$dateKey] ?? [];
                 $dayPunches = $punchesByDate[$dateKey] ?? [];
+                $dayLeaves  = $leavesByDate[$dateKey] ?? [];
                 $isPast     = $dateKey < $calendar['today'];
                 $isToday    = $dateKey === $calendar['today'];
                 $isEditable = (bool) $selectedEmployee->isCurrentEmployee && $dateKey >= $calendar['today'];
@@ -803,7 +846,7 @@
 
               <button
                 type="button"
-                class="sched-day {{ $isPast ? 'is-past' : '' }} {{ count($dayShifts) ? 'has-shift' : '' }} {{ $isToday ? 'is-today' : '' }} {{ $isSelected ? 'is-selected' : '' }}"
+                class="sched-day {{ $isPast ? 'is-past' : '' }} {{ count($dayShifts) ? 'has-shift' : '' }} {{ count($dayLeaves) ? 'has-leave' : '' }} {{ $isToday ? 'is-today' : '' }} {{ $isSelected ? 'is-selected' : '' }}"
                 data-date="{{ $dateKey }}"
                 data-label="{{ $fullLabel }}"
                 data-editable="{{ $isEditable ? '1' : '0' }}"
@@ -812,10 +855,19 @@
               >
                 <div class="sched-day-top">
                   <span class="sched-day-num">{{ $day }}</span>
-                  @if ($isEditable)
+                  @if ($isEditable && count($dayLeaves) === 0)
                     <span class="sched-day-add-hint" title="Manage shifts">+</span>
                   @endif
                 </div>
+
+                @foreach ($dayLeaves as $leave)
+                  <span
+                    class="sched-pill sched-pill-leave"
+                    title="Approved leave ({{ $leave['date_range'] }}){{ $leave['reason'] !== '' ? ': ' . $leave['reason'] : '' }}"
+                  >
+                    On leave
+                  </span>
+                @endforeach
 
                 @foreach ($dayShifts as $shift)
                   <span class="sched-pill sched-pill-shift" title="Scheduled: {{ $shift['range'] }}">
@@ -833,7 +885,7 @@
                     </span>
                   @endforeach
 
-                  @if ($isPast && count($dayShifts) > 0 && count($dayPunches) === 0)
+                  @if ($isPast && count($dayShifts) > 0 && count($dayPunches) === 0 && count($dayLeaves) === 0)
                     <span class="sched-pill sched-pill-missed">No punch</span>
                   @endif
                 @endif
@@ -843,22 +895,26 @@
 
           <div class="sched-legend">
             <span class="sched-legend-item">
-                <span class="sched-legend-swatch" style="background:#efecff;border-left:2px solid #6554f5"></span>
-                Scheduled shift
+              <span class="sched-legend-swatch" style="background:#efecff;border-left:2px solid #6554f5"></span>
+              Scheduled shift
             </span>
             <span class="sched-legend-item">
-                <span class="sched-legend-swatch" style="background:#e7f8ef;border-left:2px solid #16a34a"></span>
-                Actual time punch
+              <span class="sched-legend-swatch" style="background:#e0f2fe;border-left:2px solid #0284c7"></span>
+              Approved leave
             </span>
             <span class="sched-legend-item">
-                <span class="sched-legend-swatch" style="background:#fef6e6;border-left:2px solid #d97706"></span>
-                Open shift (in progress / missing out)
+              <span class="sched-legend-swatch" style="background:#e7f8ef;border-left:2px solid #16a34a"></span>
+              Actual time punch
             </span>
             <span class="sched-legend-item">
-                <span class="sched-legend-swatch" style="background:#fdecec;border-left:2px solid #dc2626"></span>
-                Missed scheduled shift
+              <span class="sched-legend-swatch" style="background:#fef6e6;border-left:2px solid #d97706"></span>
+              Open shift (in progress / missing out)
             </span>
-            </div>
+            <span class="sched-legend-item">
+              <span class="sched-legend-swatch" style="background:#fdecec;border-left:2px solid #dc2626"></span>
+              Missed scheduled shift
+            </span>
+          </div>
         </div>
 
         <aside class="sched-inspector" aria-live="polite">
@@ -874,6 +930,11 @@
             </span>
           </div>
 
+          <div class="sched-block" id="sched-leave-block" hidden>
+            <h4 class="sched-block-title">Approved leave</h4>
+            <div id="sched-leave-container"></div>
+          </div>
+
           <div class="sched-block">
             <h4 class="sched-block-title">Scheduled shifts</h4>
             <div id="sched-shifts-container"></div>
@@ -886,6 +947,9 @@
 
           <div class="sched-block" id="sched-add-block">
             <h4 class="sched-block-title">Add new shift</h4>
+            <div class="sched-leave-lock-note" id="sched-leave-lock-note" hidden>
+              Shifts cannot be scheduled on this date because the employee has approved leave.
+            </div>
             <form method="POST" action="{{ route('admin.scheduling.shifts.store') }}" class="sched-form-card" id="sched-add-form">
               @csrf
               <input type="hidden" name="employeeID" value="{{ $selectedEmployee->employeeID }}">
@@ -1031,7 +1095,6 @@
             filterEmployees();
           });
 
-          // Apply initial filter state & scroll selected chip into view
           filterEmployees();
           const activeChip = empChips.find((chip) => chip.classList.contains('is-active'));
           activeChip?.scrollIntoView({ block: 'nearest' });
@@ -1040,6 +1103,7 @@
         // --- 2. Calendar & Day Inspector ---
         const shiftsByDate = @json($shiftsByDate);
         const punchesByDate = @json($punchesByDate);
+        const leavesByDate = @json($leavesByDate);
         const todayStr = @json($calendar['today']);
         const employeeActive = @json((bool) $selectedEmployee->isCurrentEmployee);
         const csrfToken = @json(csrf_token());
@@ -1047,10 +1111,14 @@
         const grid = document.getElementById('admin-sched-grid');
         const labelEl = document.getElementById('sched-selected-label');
         const badgeEl = document.getElementById('sched-day-mode-badge');
+        const leaveBlock = document.getElementById('sched-leave-block');
+        const leaveContainer = document.getElementById('sched-leave-container');
         const shiftsContainer = document.getElementById('sched-shifts-container');
         const punchesBlock = document.getElementById('sched-punches-block');
         const punchesContainer = document.getElementById('sched-punches-container');
         const addBlock = document.getElementById('sched-add-block');
+        const addForm = document.getElementById('sched-add-form');
+        const leaveLockNote = document.getElementById('sched-leave-lock-note');
         const addDateInput = document.getElementById('sched-add-date');
         const newStartInput = document.getElementById('sched-new-start');
         const newEndInput = document.getElementById('sched-new-end');
@@ -1096,12 +1164,16 @@
           const isEditable = employeeActive && dateKey >= todayStr;
           const shifts = shiftsByDate[dateKey] || [];
           const punches = punchesByDate[dateKey] || [];
+          const leaves = leavesByDate[dateKey] || [];
+          const hasApprovedLeave = leaves.length > 0;
 
           labelEl.textContent = fullLabel;
           addDateInput.value = dateKey;
 
           if (!employeeActive) {
             badgeEl.textContent = 'Inactive employee';
+          } else if (hasApprovedLeave) {
+            badgeEl.textContent = 'Approved leave';
           } else if (isPast) {
             badgeEl.textContent = 'Past · Read-only';
           } else if (dateKey === todayStr) {
@@ -1110,6 +1182,45 @@
             badgeEl.textContent = 'Upcoming · Editable';
           }
 
+          // Approved leave section
+          leaveContainer.innerHTML = '';
+          if (hasApprovedLeave) {
+            leaveBlock.hidden = false;
+            const list = document.createElement('ul');
+            list.className = 'sched-item-list';
+
+            leaves.forEach((leave) => {
+              const li = document.createElement('li');
+              li.className = 'sched-item-card is-leave';
+
+              const top = document.createElement('div');
+              top.className = 'sched-item-row';
+
+              const rangeSpan = document.createElement('span');
+              rangeSpan.className = 'sched-item-time';
+              rangeSpan.textContent = leave.date_range;
+
+              const statusBadge = document.createElement('span');
+              statusBadge.className = 'badge badge-leave';
+              statusBadge.textContent = 'Approved';
+
+              top.append(rangeSpan, statusBadge);
+              li.appendChild(top);
+
+              const meta = document.createElement('p');
+              meta.className = 'sched-item-sub';
+              meta.textContent = `Returns ${leave.return_label}${leave.reason ? ' · ' + leave.reason : ''}`;
+              li.appendChild(meta);
+
+              list.appendChild(li);
+            });
+
+            leaveContainer.appendChild(list);
+          } else {
+            leaveBlock.hidden = true;
+          }
+
+          // Scheduled shifts section
           shiftsContainer.innerHTML = '';
           if (shifts.length === 0) {
             const empty = document.createElement('div');
@@ -1177,6 +1288,7 @@
             shiftsContainer.appendChild(list);
           }
 
+          // Recorded time punches section
           if (isPast || dateKey === todayStr || punches.length > 0) {
             punchesBlock.hidden = false;
             punchesContainer.innerHTML = '';
@@ -1184,9 +1296,11 @@
             if (punches.length === 0) {
               const empty = document.createElement('div');
               empty.className = 'sched-empty-note';
-              empty.textContent = shifts.length > 0
-                ? 'No time punches recorded against the scheduled shift.'
-                : 'No time punches recorded on this date.';
+              empty.textContent = hasApprovedLeave
+                ? 'Employee on approved leave — no punches recorded.'
+                : (shifts.length > 0
+                    ? 'No time punches recorded against the scheduled shift.'
+                    : 'No time punches recorded on this date.');
               punchesContainer.appendChild(empty);
             } else {
               const list = document.createElement('ul');
@@ -1218,7 +1332,14 @@
             punchesBlock.hidden = true;
           }
 
-          addBlock.hidden = !isEditable;
+          // Add shift section (locked when approved leave covers this date)
+          if (!isEditable) {
+            addBlock.hidden = true;
+          } else {
+            addBlock.hidden = false;
+            addForm.hidden = hasApprovedLeave;
+            leaveLockNote.hidden = !hasApprovedLeave;
+          }
         }
 
         grid.addEventListener('click', (event) => {

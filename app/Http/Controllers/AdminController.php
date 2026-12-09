@@ -1278,7 +1278,7 @@ class AdminController extends Controller
 
     public function scheduling(Request $request)
     {
-        if (!$user =$this->getAdminUser()) {
+        if (!$user = $this->getAdminUser()) {
             return redirect('/login');
         }
 
@@ -1313,22 +1313,24 @@ class AdminController extends Controller
             ->orderBy('employees.name')
             ->get();
 
-        $departmentFilter = $request->filled('department') ? (int)$request->query('department') : null;
-        $searchFilter = trim((string)$request->query('q', ''));
+        $departmentFilter = $request->filled('department') ? (int) $request->query('department') : null;
+        $searchFilter = trim((string) $request->query('q', ''));
 
-        $filteredEmployees = $employees->filter(function ($emp) use ($departmentFilter,$searchFilter) {
-            if ($departmentFilter !== null && (int) $emp->departmentID !==$departmentFilter) {
+        $filteredEmployees = $employees->filter(function ($emp) use ($departmentFilter, $searchFilter) {
+            if ($departmentFilter !== null && (int) $emp->departmentID !== $departmentFilter) {
                 return false;
             }
 
-            if ($searchFilter !== '') {$needle = mb_strtolower($searchFilter);$haystack = mb_strtolower(
+            if ($searchFilter !== '') {
+                $needle = mb_strtolower($searchFilter);
+                $haystack = mb_strtolower(
                     ($emp->name ?? '') . ' ' .
                     ($emp->email ?? '') . ' ' .
                     ($emp->roleTitle ?? '') . ' ' .
                     ($emp->departmentName ?? '')
                 );
 
-                if (!str_contains($haystack,$needle)) {
+                if (!str_contains($haystack, $needle)) {
                     return false;
                 }
             }
@@ -1336,25 +1338,31 @@ class AdminController extends Controller
             return true;
         })->values();
 
-        $requestedEmployeeId =$request->query('employee_id');
-        $selectedEmployee =$requestedEmployeeId
-            ? $employees->firstWhere('employeeID', (int)$requestedEmployeeId)
+        $requestedEmployeeId = $request->query('employee_id');
+        $selectedEmployee = $requestedEmployeeId
+            ? $employees->firstWhere('employeeID', (int) $requestedEmployeeId)
             : ($filteredEmployees->first() ?? $employees->first());
 
-        $now = now();$todayStr = $now->toDateString();$month = $request->query('month',$now->format('Y-m'));
-        $calStart = Carbon::createFromFormat('Y-m',$month)->startOfMonth();
-        $calEnd =$calStart->copy()->endOfMonth();
+        $now = now();
+        $todayStr = $now->toDateString();
+        $month = $request->query('month', $now->format('Y-m'));
+        $calStart = Carbon::createFromFormat('Y-m', $month)->startOfMonth();
+        $calEnd = $calStart->copy()->endOfMonth();
 
         $shiftsByDate = [];
-        $punchesByDate = [];$monthlySummary = [
+        $punchesByDate = [];
+        $leavesByDate = [];
+        $monthlySummary = [
             'scheduled_shifts'  => 0,
             'scheduled_minutes' => 0,
             'worked_minutes'    => 0,
             'scheduled_days'    => 0,
             'worked_days'       => 0,
+            'leave_days'        => 0,
         ];
 
-        if ($selectedEmployee) {$monthShifts = EmployeeShift::join('employee_schedules', 'employee_shifts.scheduleID', '=', 'employee_schedules.scheduleID')
+        if ($selectedEmployee) {
+            $monthShifts = EmployeeShift::join('employee_schedules', 'employee_shifts.scheduleID', '=', 'employee_schedules.scheduleID')
                 ->where('employee_schedules.employeeID', $selectedEmployee->employeeID)
                 ->where('employee_shifts.startTime', '>=', $calStart->copy()->startOfDay())
                 ->where('employee_shifts.startTime', '<=', $calEnd->copy()->endOfDay())
@@ -1366,38 +1374,45 @@ class AdminController extends Controller
                 )
                 ->get();
 
-            foreach ($monthShifts as $shift) {$sStart = Carbon::parse($shift->startTime);$sEnd = Carbon::parse($shift->endTime);$dateKey = $sStart->toDateString();$mins = max(0, (int) round($sStart->diffInSeconds($sEnd) / 60));
+            foreach ($monthShifts as $shift) {
+                $sStart = Carbon::parse($shift->startTime);
+                $sEnd = Carbon::parse($shift->endTime);
+                $dateKey = $sStart->toDateString();
+                $mins = max(0, (int) round($sStart->diffInSeconds($sEnd) / 60));
 
                 $monthlySummary['scheduled_shifts']++;
-                $monthlySummary['scheduled_minutes'] +=$mins;
+                $monthlySummary['scheduled_minutes'] += $mins;
 
                 $shiftsByDate[$dateKey][] = [
                     'id'          => $shift->shiftID,
                     'date'        => $dateKey,
-                    'start_24'    => $sStart->format('H:i'), 'end_24'      =>$sEnd->format('H:i'),
+                    'start_24'    => $sStart->format('H:i'),
+                    'end_24'      => $sEnd->format('H:i'),
                     'start_label' => $sStart->format('g:i A'),
                     'end_label'   => $sEnd->format('g:i A'),
-                    'compact'     => $sStart->format('g:ia') . '–' .$sEnd->format('g:ia'),
-                    'range'       => $sStart->format('g:i A') . ' – ' .$sEnd->format('g:i A'),
+                    'compact'     => $sStart->format('g:ia') . '–' . $sEnd->format('g:ia'),
+                    'range'       => $sStart->format('g:i A') . ' – ' . $sEnd->format('g:i A'),
                     'duration'    => intdiv($mins, 60) . 'h ' . ($mins % 60) . 'm',
-                    'is_editable' => (bool) $selectedEmployee->isCurrentEmployee && $dateKey >=$todayStr,
+                    'is_editable' => (bool) $selectedEmployee->isCurrentEmployee && $dateKey >= $todayStr,
                     'update_url'  => route('admin.scheduling.shifts.update', $shift->shiftID),
                     'delete_url'  => route('admin.scheduling.shifts.destroy', $shift->shiftID),
                 ];
             }
 
-            $monthPunches = EmployeeTimePunch::where('employeeID',$selectedEmployee->employeeID)
+            $monthPunches = EmployeeTimePunch::where('employeeID', $selectedEmployee->employeeID)
                 ->where('punchIn', '>=', $calStart->copy()->startOfDay())
                 ->where('punchIn', '<=', $calEnd->copy()->endOfDay())
                 ->orderBy('punchIn')
                 ->get();
 
-            foreach ($monthPunches as $punch) {$pIn = Carbon::parse($punch->punchIn);$pOut = $punch->punchout ? Carbon::parse($punch->punchout) : null;
-                $dateKey =$pIn->toDateString();
+            foreach ($monthPunches as $punch) {
+                $pIn = Carbon::parse($punch->punchIn);
+                $pOut = $punch->punchout ? Carbon::parse($punch->punchout) : null;
+                $dateKey = $pIn->toDateString();
 
-                $endForCalc =$pOut ?? ($pIn->isToday() ?$now : null);
-                $mins =$endForCalc ? max(0, (int) round($pIn->diffInSeconds($endForCalc) / 60)) : 0;
-                $monthlySummary['worked_minutes'] +=$mins;
+                $endForCalc = $pOut ?? ($pIn->isToday() ? $now : null);
+                $mins = $endForCalc ? max(0, (int) round($pIn->diffInSeconds($endForCalc) / 60)) : 0;
+                $monthlySummary['worked_minutes'] += $mins;
 
                 $punchesByDate[$dateKey][] = [
                     'in_label'  => $pIn->format('g:i A'),
@@ -1409,19 +1424,53 @@ class AdminController extends Controller
                 ];
             }
 
+            // Approved leave requests overlapping the selected month [leaveDate, returnDate)
+            $approvedLeaves = LeaveRequest::where('employeeID', $selectedEmployee->employeeID)
+                ->where('status', 'Approved')
+                ->whereDate('leaveDate', '<=', $calEnd->toDateString())
+                ->whereDate('returnDate', '>=', $calStart->toDateString())
+                ->orderBy('leaveDate')
+                ->get();
+
+            foreach ($approvedLeaves as $leave) {
+                $leaveStart = Carbon::parse($leave->leaveDate)->startOfDay();
+                $leaveReturn = Carbon::parse($leave->returnDate)->startOfDay();
+                $lastDayOff = $leaveReturn->gt($leaveStart)
+                    ? $leaveReturn->copy()->subDay()
+                    : $leaveStart->copy();
+
+                $rangeLabel = $this->formatLeaveDateRange($leaveStart, $leaveReturn);
+                $returnLabel = $leaveReturn->format('M j, Y');
+
+                $cursor = $leaveStart->copy()->max($calStart->copy()->startOfDay());
+                $limit = $lastDayOff->copy()->min($calEnd->copy()->startOfDay());
+
+                while ($cursor->lte($limit)) {
+                    $dateKey = $cursor->toDateString();
+                    $leavesByDate[$dateKey][] = [
+                        'id'           => $leave->requestID,
+                        'date_range'   => $rangeLabel,
+                        'return_label' => $returnLabel,
+                        'reason'       => $leave->reason ?? '',
+                    ];
+                    $cursor->addDay();
+                }
+            }
+
             $monthlySummary['scheduled_days'] = count($shiftsByDate);
             $monthlySummary['worked_days'] = count($punchesByDate);
+            $monthlySummary['leave_days'] = count($leavesByDate);
         }
 
-        $requestedDate =$request->query('date');
-        if ($requestedDate && str_starts_with($requestedDate,$month . '-')) {
-            $selectedDate =$requestedDate;
+        $requestedDate = $request->query('date');
+        if ($requestedDate && str_starts_with($requestedDate, $month . '-')) {
+            $selectedDate = $requestedDate;
         } elseif ($calStart->isSameMonth($now)) {
-            $selectedDate =$todayStr;
+            $selectedDate = $todayStr;
         } elseif (!empty($shiftsByDate)) {
             $selectedDate = array_key_first($shiftsByDate);
         } else {
-            $selectedDate =$calStart->toDateString();
+            $selectedDate = $calStart->toDateString();
         }
 
         $calendar = [
@@ -1444,6 +1493,7 @@ class AdminController extends Controller
             'searchFilter',
             'shiftsByDate',
             'punchesByDate',
+            'leavesByDate',
             'monthlySummary',
             'calendar'
         ));
@@ -1478,6 +1528,17 @@ class AdminController extends Controller
 
         $startDateTime = Carbon::createFromFormat('Y-m-d H:i', $validated['shift_date'] . ' ' . $validated['start_time']);
         $endDateTime = Carbon::createFromFormat('Y-m-d H:i', $validated['shift_date'] . ' ' . $validated['end_time']);
+
+        $overlappingLeave = $this->findOverlappingApprovedLeave($employee->employeeID, $startDateTime, $endDateTime);
+        if ($overlappingLeave) {
+            return redirect()
+                ->route('admin.scheduling', [
+                    'employee_id' => $employee->employeeID,
+                    'month'       => $startDateTime->format('Y-m'),
+                    'date'        => $validated['shift_date'],
+                ])
+                ->with('error', 'Cannot schedule shift: ' . $employee->name . ' has approved leave (' . $overlappingLeave['date_range'] . ') during this time.');
+        }
 
         $hasOverlap = EmployeeShift::join('employee_schedules', 'employee_shifts.scheduleID', '=', 'employee_schedules.scheduleID')
             ->where('employee_schedules.employeeID', $employee->employeeID)
@@ -1547,6 +1608,17 @@ class AdminController extends Controller
         $startDateTime = Carbon::createFromFormat('Y-m-d H:i', $validated['shift_date'] . ' ' . $validated['start_time']);
         $endDateTime = Carbon::createFromFormat('Y-m-d H:i', $validated['shift_date'] . ' ' . $validated['end_time']);
 
+        $overlappingLeave = $this->findOverlappingApprovedLeave($employeeID, $startDateTime, $endDateTime);
+        if ($overlappingLeave) {
+            return redirect()
+                ->route('admin.scheduling', [
+                    'employee_id' => $employeeID,
+                    'month'       => $startDateTime->format('Y-m'),
+                    'date'        => $validated['shift_date'],
+                ])
+                ->with('error', 'Cannot schedule shift: this employee has approved leave (' . $overlappingLeave['date_range'] . ') during this time.');
+        }
+
         $hasOverlap = EmployeeShift::join('employee_schedules', 'employee_shifts.scheduleID', '=', 'employee_schedules.scheduleID')
             ->where('employee_schedules.employeeID', $employeeID)
             ->where('employee_shifts.shiftID', '!=', $shift->shiftID)
@@ -1586,6 +1658,51 @@ class AdminController extends Controller
                 'date'        => $validated['shift_date'],
             ])
             ->with('status', 'Shift updated.');
+    }
+
+    private function findOverlappingApprovedLeave(int $employeeID, Carbon $shiftStart, Carbon $shiftEnd): ?array
+    {
+        $leaves = LeaveRequest::where('employeeID', $employeeID)
+            ->where('status', 'Approved')
+            ->whereDate('leaveDate', '<=', $shiftEnd->toDateString())
+            ->whereDate('returnDate', '>=', $shiftStart->toDateString())
+            ->get();
+
+        foreach ($leaves as $leave) {
+            $leaveStart = Carbon::parse($leave->leaveDate)->startOfDay();
+            $leaveReturn = Carbon::parse($leave->returnDate)->startOfDay();
+            // Leave runs from leaveDate 00:00 up to returnDate 00:00 (or full day if leaveDate == returnDate)
+            $leaveEndExclusive = $leaveReturn->gt($leaveStart)
+                ? $leaveReturn->copy()
+                : $leaveStart->copy()->addDay();
+
+            if ($shiftStart->lt($leaveEndExclusive) && $shiftEnd->gt($leaveStart)) {
+                return [
+                    'id'         => $leave->requestID,
+                    'date_range' => $this->formatLeaveDateRange($leaveStart, $leaveReturn),
+                    'reason'     => $leave->reason ?? '',
+                ];
+            }
+        }
+
+        return null;
+    }
+
+    private function formatLeaveDateRange(Carbon $start, Carbon $return): string
+    {
+        if ($start->isSameDay($return)) {
+            return $start->format('M j, Y');
+        }
+
+        if ($start->year === $return->year && $start->month === $return->month) {
+            return $start->format('M j') . '–' . $return->format('j, Y');
+        }
+
+        if ($start->year === $return->year) {
+            return $start->format('M j') . ' – ' . $return->format('M j, Y');
+        }
+
+        return $start->format('M j, Y') . ' – ' . $return->format('M j, Y');
     }
 
     public function destroyShift(int $shiftID)
