@@ -1295,23 +1295,23 @@ class AdminController extends Controller
             ->get(['departmentID', 'departmentName']);
 
         $employees = Employee::query()
-            ->leftJoin('departments', 'employees.departmentID', '=', 'departments.departmentID')
-            ->leftJoin('roles', 'employees.roleID', '=', 'roles.roleID')
-            ->leftJoin('profile_pictures', 'employees.employeeID', '=', 'profile_pictures.employeeID')
-            ->where('employees.roleID', '!=', 1)
-            ->select(
-                'employees.employeeID',
-                'employees.name',
-                'employees.email',
-                'employees.departmentID',
-                'employees.isCurrentEmployee',
-                'departments.departmentName',
-                'roles.title as roleTitle'
-            )
-            ->selectRaw('profile_pictures.employeeID as profilePictureID')
-            ->orderByDesc('employees.isCurrentEmployee')
-            ->orderBy('employees.name')
-            ->get();
+        ->leftJoin('departments', 'employees.departmentID', '=', 'departments.departmentID')
+        ->leftJoin('roles', 'employees.roleID', '=', 'roles.roleID')
+        ->leftJoin('profile_pictures', 'employees.employeeID', '=', 'profile_pictures.employeeID')
+        ->where('employees.roleID', '!=', 1)
+        ->where('employees.isCurrentEmployee', true)
+        ->select(
+            'employees.employeeID',
+            'employees.name',
+            'employees.email',
+            'employees.departmentID',
+            'employees.isCurrentEmployee',
+            'departments.departmentName',
+            'roles.title as roleTitle'
+        )
+        ->selectRaw('profile_pictures.employeeID as profilePictureID')
+        ->orderBy('employees.name')
+        ->get();
 
         $departmentFilter = $request->filled('department') ? (int) $request->query('department') : null;
         $searchFilter = trim((string) $request->query('q', ''));
@@ -1340,7 +1340,7 @@ class AdminController extends Controller
 
         $requestedEmployeeId = $request->query('employee_id');
         $selectedEmployee = $requestedEmployeeId
-            ? $employees->firstWhere('employeeID', (int) $requestedEmployeeId)
+            ? ($employees->firstWhere('employeeID', (int) $requestedEmployeeId) ?? $filteredEmployees->first() ?? $employees->first())
             : ($filteredEmployees->first() ?? $employees->first());
 
         $now = now();
@@ -1514,6 +1514,7 @@ class AdminController extends Controller
 
         $employee = Employee::where('employeeID', $validated['employeeID'])
             ->where('roleID', '!=', 1)
+            ->where('isCurrentEmployee', true)
             ->firstOrFail();
 
         if (!$employee->isCurrentEmployee) {

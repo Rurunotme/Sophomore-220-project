@@ -735,7 +735,7 @@
             <span class="sched-emp-info">
               <span class="sched-emp-name">{{ $emp->name }}</span>
               <span class="sched-emp-sub">
-                {{ $emp->roleTitle ?? 'Staff' }}{{ $emp->departmentName ? ' · ' . $emp->departmentName : '' }}{{ !$emp->isCurrentEmployee ? ' · Inactive' : '' }}
+                {{ $emp->roleTitle ?? 'Staff' }}{{ $emp->departmentName ? ' · ' . $emp->departmentName : '' }}
               </span>
             </span>
           </a>
