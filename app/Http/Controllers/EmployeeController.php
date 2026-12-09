@@ -77,10 +77,6 @@ class EmployeeController extends Controller
             ->whereNull('punchout')
             ->orderByDesc('punchIn')
             ->first();
-        $activePunch = $openPunch;
-        $attendanceSchedule = $this->attendanceSchedule();
-        $scheduledStart = $attendanceSchedule['scheduledStart'];
-        $scheduledShiftLabel = $attendanceSchedule['scheduledShiftLabel'];
 
         // Hours summaries (a punch that is still open counts up to "now")
         $weekStart  = now()->startOfWeek();
@@ -114,6 +110,7 @@ class EmployeeController extends Controller
             ->withQueryString();
 
         $now = now();
+        $isScheduledToday = $this->hasScheduledShiftToday((int) $user->employeeID, $now);
 
         // 1. Next scheduled shift (includes an active shift currently in progress)
         $nextShiftRow = EmployeeShift::join('employee_schedules', 'employee_shifts.scheduleID', '=', 'employee_schedules.scheduleID')
@@ -208,7 +205,6 @@ class EmployeeController extends Controller
 
         return view('employee.attendance', compact(
             'user',
-            'activePunch',
             'openPunch',
             'punches',
             'from',
@@ -216,11 +212,10 @@ class EmployeeController extends Controller
             'todayMinutes',
             'weekMinutes',
             'monthMinutes',
+            'isScheduledToday',
             'nextShift',
             'shiftsByDate',
-            'calendar',
-            'scheduledStart',
-            'scheduledShiftLabel'
+            'calendar'
         ));
     }
 
@@ -230,17 +225,17 @@ class EmployeeController extends Controller
             return redirect('/login');
         }
 
-        $scheduledStart = today()->setTime(12, 0);
-        if (now()->lt($scheduledStart) && !$request->boolean('early_confirmation')) {
-            return redirect()->route('employee.attendance')->with(
-                'error',
-                'Early clock-in requires confirmation for your scheduled shift of 12:00 PM–4:30 PM.'
-            );
+        $isScheduledToday = $this->hasScheduledShiftToday((int) $user->employeeID, now());
+
+        if (!$isScheduledToday && !$request->boolean('unscheduled_confirmed')) {
+            return redirect()
+                ->route('employee.attendance')
+                ->with('confirm_unscheduled_clockin', true);
         }
 
         $clockedIn = DB::transaction(function () use ($user) {
             // Lock the employee row so a double-click can't create two open punches
-            Employee::whereKey($user->employeeID)->lockForUpdate()->firstOrFail();
+            Employee::where('employeeID', $user->employeeID)->lockForUpdate()->first();
 
             $alreadyOpen = EmployeeTimePunch::where('employeeID', $user->employeeID)
                 ->whereNull('punchout')
@@ -258,10 +253,28 @@ class EmployeeController extends Controller
             return true;
         });
 
+        $successMessage = $isScheduledToday
+            ? 'You are clocked in. Have a good shift!'
+            : 'You are clocked in for an unscheduled shift.';
+
         return redirect()->route('employee.attendance')->with(
             $clockedIn ? 'status' : 'error',
-            $clockedIn ? 'Clocked in successfully.' : 'You are already clocked in.'
+            $clockedIn ? $successMessage : 'You are already clocked in.'
         );
+    }
+
+    private function hasScheduledShiftToday(int $employeeID, Carbon $now): bool
+    {
+        return EmployeeShift::join('employee_schedules', 'employee_shifts.scheduleID', '=', 'employee_schedules.scheduleID')
+            ->where('employee_schedules.employeeID', $employeeID)
+            ->where(function ($query) use ($now) {
+                $query->whereDate('employee_shifts.startTime', $now->toDateString())
+                    ->orWhere(function ($q) use ($now) {
+                        $q->where('employee_shifts.startTime', '<=', $now)
+                          ->where('employee_shifts.endTime', '>', $now);
+                    });
+            })
+            ->exists();
     }
 
     public function clockOut()

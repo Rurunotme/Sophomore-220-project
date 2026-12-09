@@ -563,6 +563,24 @@
       border-color: #5343e0;
       background: #5343e0;
     }
+    
+    .employee-attendance-dash {
+      color: #98a2b3;
+      font-size: 11px;
+    }
+
+    .employee-row-inactive {
+      background: #fafbfc;
+    }
+
+    .employee-row-inactive .employee-person-name,
+    .employee-row-inactive td {
+      color: #647084;
+    }
+
+    .employee-row-inactive .employee-avatar {
+      opacity: 0.65;
+    }
 
     @media (max-width: 680px) {
       .employee-filters {
@@ -942,14 +960,15 @@
               <th scope="col">Employee</th>
               <th scope="col">Department</th>
               <th scope="col">Designation</th>
-              <th scope="col">Attendance today</th>
+              <th scope="col">Account</th>
+              <th scope="col">Attendance</th>
               <th scope="col">Joined</th>
               <th scope="col"><span class="employee-visually-hidden">Actions</span></th>
             </tr>
           </thead>
-          <tbody id="employee-container">
+          <tbody>
             @foreach ($employees as $employee)
-              <tr>
+              <tr @class(['employee-row-inactive' => !$employee->isCurrentEmployee])>
                 <td>
                   <div class="employee-person">
                     <button
@@ -975,8 +994,15 @@
                 <td>{{ $employee->departmentName ?? 'Not assigned' }}</td>
                 <td>{{ $employee->designation ?? 'Not assigned' }}</td>
                 <td>
+                  @if ($employee->isCurrentEmployee)
+                    <span class="employee-status employee-status-active">Active</span>
+                  @else
+                    <span class="employee-status employee-status-inactive">Inactive</span>
+                  @endif
+                </td>
+                <td>
                   @if (!$employee->isCurrentEmployee || (int) $employee->roleID === 1)
-                    <span class="employee-status employee-status-inactive">—</span>
+                    <span class="employee-attendance-dash">—</span>
                   @elseif ($employee->hasPunchedToday)
                     <span class="employee-status employee-status-active">Present</span>
                   @elseif ($employee->onLeave)
@@ -988,7 +1014,7 @@
                 <td class="employee-joined">
                   {{ $employee->created_at ? \Carbon\Carbon::parse($employee->created_at)->format('M j, Y') : 'Not recorded' }}
                 </td>
-                <td class="employee-row-actions" aria-hidden="true">
+                <td class="employee-row-actions">
                   <button
                     class="employee-edit"
                     type="button"
