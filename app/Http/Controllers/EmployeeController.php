@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\Employee;
-use App\Models\EmployeeSchedule;
 use App\Models\EmployeeShift;
 use App\Models\EmployeeTimePunch;
 use Carbon\Carbon;
@@ -18,6 +17,17 @@ use App\Models\Role;
 
 class EmployeeController extends Controller
 {
+    private function attendanceSchedule(): array
+    {
+        $scheduledStart = today()->setTime(12, 0);
+        $scheduledEnd = today()->setTime(16, 30);
+
+        return [
+            'scheduledStart' => $scheduledStart,
+            'scheduledShiftLabel' => $scheduledStart->format('g:i A') . '–' . $scheduledEnd->format('g:i A'),
+        ];
+    }
+
     private function getEmployeeUser(){
         $user = Auth::user();
 
@@ -33,7 +43,19 @@ class EmployeeController extends Controller
             return redirect('/login');
         }
 
-        return view('employee.workspace', compact('user'));
+        $activePunch = EmployeeTimePunch::where('employeeID', $user->employeeID)
+            ->whereNull('punchout')
+            ->orderByDesc('punchID')
+            ->first();
+        $recentAttendanceRecords = EmployeeTimePunch::where('employeeID', $user->employeeID)
+            ->orderByDesc('punchIn')
+            ->limit(2)
+            ->get();
+
+        return view('employee.workspace', array_merge(
+            compact('user', 'activePunch', 'recentAttendanceRecords'),
+            $this->attendanceSchedule()
+        ));
     }
 
     public function attendance(Request $request)
@@ -55,6 +77,10 @@ class EmployeeController extends Controller
             ->whereNull('punchout')
             ->orderByDesc('punchIn')
             ->first();
+        $activePunch = $openPunch;
+        $attendanceSchedule = $this->attendanceSchedule();
+        $scheduledStart = $attendanceSchedule['scheduledStart'];
+        $scheduledShiftLabel = $attendanceSchedule['scheduledShiftLabel'];
 
         // Hours summaries (a punch that is still open counts up to "now")
         $weekStart  = now()->startOfWeek();
@@ -182,6 +208,7 @@ class EmployeeController extends Controller
 
         return view('employee.attendance', compact(
             'user',
+            'activePunch',
             'openPunch',
             'punches',
             'from',
@@ -191,18 +218,29 @@ class EmployeeController extends Controller
             'monthMinutes',
             'nextShift',
             'shiftsByDate',
-            'calendar'
+            'calendar',
+            'scheduledStart',
+            'scheduledShiftLabel'
         ));
     }
 
-    public function clockIn(){
+    public function clockIn(Request $request)
+    {
         if (!$user = $this->getEmployeeUser()) {
             return redirect('/login');
         }
 
+        $scheduledStart = today()->setTime(12, 0);
+        if (now()->lt($scheduledStart) && !$request->boolean('early_confirmation')) {
+            return redirect()->route('employee.attendance')->with(
+                'error',
+                'Early clock-in requires confirmation for your scheduled shift of 12:00 PM–4:30 PM.'
+            );
+        }
+
         $clockedIn = DB::transaction(function () use ($user) {
             // Lock the employee row so a double-click can't create two open punches
-            Employee::where('employeeID', $user->employeeID)->lockForUpdate()->first();
+            Employee::whereKey($user->employeeID)->lockForUpdate()->firstOrFail();
 
             $alreadyOpen = EmployeeTimePunch::where('employeeID', $user->employeeID)
                 ->whereNull('punchout')
@@ -222,44 +260,49 @@ class EmployeeController extends Controller
 
         return redirect()->route('employee.attendance')->with(
             $clockedIn ? 'status' : 'error',
-            $clockedIn ? 'You are clocked in. Have a good shift!' : 'You are already clocked in.'
+            $clockedIn ? 'Clocked in successfully.' : 'You are already clocked in.'
         );
     }
 
-    public function clockOut(){
-    if (!$user = $this->getEmployeeUser()) {
-        return redirect('/login');
+    public function clockOut()
+    {
+        if (!$user = $this->getEmployeeUser()) {
+            return redirect('/login');
+        }
+
+        $clockedOut = DB::transaction(function () use ($user) {
+            Employee::whereKey($user->employeeID)->lockForUpdate()->firstOrFail();
+
+            $activePunch = EmployeeTimePunch::where('employeeID', $user->employeeID)
+                ->whereNull('punchout')
+                ->orderByDesc('punchID')
+                ->lockForUpdate()
+                ->first();
+
+            if (!$activePunch) {
+                return 'not_clocked_in';
+            }
+
+            if (now()->lte($activePunch->punchIn)) {
+                return 'too_soon';
+            }
+
+            $activePunch->punchout = now();
+            $activePunch->save();
+
+            return 'clocked_out';
+        });
+
+        if ($clockedOut === 'not_clocked_in') {
+            return redirect()->route('employee.attendance')->with('error', 'You are not currently clocked in.');
+        }
+
+        if ($clockedOut === 'too_soon') {
+            return redirect()->route('employee.attendance')->with('error', 'Please wait a moment before clocking out.');
+        }
+
+        return redirect()->route('employee.attendance')->with('status', 'Clocked out successfully.');
     }
-
-    $error = DB::transaction(function () use ($user) {
-        Employee::where('employeeID', $user->employeeID)->lockForUpdate()->first();
-
-        $punch = EmployeeTimePunch::where('employeeID', $user->employeeID)
-            ->whereNull('punchout')
-            ->orderByDesc('punchIn')
-            ->first();
-
-        if (!$punch) {
-            return 'You are not clocked in.';
-        }
-
-        $now = now();
-
-        // The table has CHECK (punchout > punchIn), so same-second punches would error
-        if ($now->timestamp <= Carbon::parse($punch->punchIn)->timestamp) {
-            return 'Please wait a moment before clocking out.';
-        }
-
-        $punch->update(['punchout' => $now]);
-
-        return null;
-    });
-
-    return redirect()->route('employee.attendance')->with(
-        $error ? 'error' : 'status',
-        $error ?? 'You are clocked out. See you next time!'
-    );
-}
 
     public function payslips(Request $request){
         if (!$user = $this->getEmployeeUser()) {

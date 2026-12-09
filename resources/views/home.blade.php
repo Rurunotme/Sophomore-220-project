@@ -1279,8 +1279,8 @@
     </a>
     <nav class="header-nav" aria-label="Main navigation">
       <a href="#platform">Platform</a>
-      <a href="#how-it-works">How it works</a>
       <a href="#for-your-team">For your team</a>
+      <a href="#how-it-works">How it works</a>
       <a href="{{ url('/login') }}">Sign in</a>
       <a class="button button-primary" href="mailto:hello@employease.com?subject=Employease%20demo%20request&amp;body=Hi%20Employease%20team%2C%0A%0AI%27d%20like%20to%20book%20a%20product%20demo.">Watch demo <span aria-hidden="true">&nbsp;→</span></a>
     </nav>

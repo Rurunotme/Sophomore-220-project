@@ -237,12 +237,6 @@
     $initialShifts  = $shiftsByDate[$calendar['selected_date']] ?? [];
 @endphp
 
-  @if (session('status'))
-    <div class="starter-note" style="margin:0 0 18px;color:var(--success)">{{ session('status') }}</div>
-  @endif
-  @if (session('error'))
-    <div class="starter-note" style="margin:0 0 18px;color:#b42332">{{ session('error') }}</div>
-  @endif
   @if ($errors->any())
     <div class="starter-note" style="margin:0 0 18px;color:#b42332">{{ $errors->first() }}</div>
   @endif
@@ -298,17 +292,7 @@
         <p>{{ $openPunch ? 'Time on the clock' : 'Not currently clocked in' }}</p>
       </div>
 
-      @if ($openPunch)
-        <form method="POST" action="{{ route('employee.clock-out') }}">
-          @csrf
-          <button type="submit" class="button button-primary">Clock out</button>
-        </form>
-      @else
-        <form method="POST" action="{{ route('employee.clock-in') }}">
-          @csrf
-          <button type="submit" class="button button-primary">Clock in</button>
-        </form>
-      @endif
+      @include('employee.partials.attendance-controls')
     </div>
   </section>
 

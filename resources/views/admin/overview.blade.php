@@ -7,7 +7,7 @@
   <label style='Display:none;'>
     <span class="breadcrumb">Reporting period</span>
     <select class="select" aria-label="Reporting period">
-      <option>November 2026</option>
+      <option>{{ now()->format('F Y') }}</option>
     </select>
   </label>
 @endsection
@@ -189,21 +189,21 @@
 
     <section class="card" aria-labelledby="today-title" style="Display:none;">
       <h2 id="today-title">Today at a glance</h2>
-      <p>Tuesday, November 10</p>
+      <p>{{ now()->format('l, F j') }}</p>
 
       <ul class="activity">
         <li>
-          <time datetime="2026-11-10">All day</time>
+          <time datetime="{{ today()->toDateString() }}">All day</time>
           <strong>Third work anniversary</strong>
           <p>Celebrate Jordan’s milestone.</p>
         </li>
         <li>
-          <time datetime="2026-11-10T09:00">09:00 AM</time>
+          <time datetime="{{ today()->toDateString() }}T09:00">09:00 AM</time>
           <strong>Welcome, Daniel Kim</strong>
           <p>Engineering onboarding begins.</p>
         </li>
         <li>
-          <time datetime="2026-11-10T15:00">03:00 PM</time>
+          <time datetime="{{ today()->toDateString() }}T15:00">03:00 PM</time>
           <strong>Payroll ready to review</strong>
           <p>Review this month’s payroll summary.</p>
         </li>

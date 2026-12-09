@@ -41,13 +41,13 @@ Route::prefix('admin')->name('admin.')->middleware(['auth'])->group(function () 
 Route::prefix('employee')->name('employee.')->middleware(['auth'])->group(function () {
     Route::get('/workspace', [EmployeeController::class, 'workspace'])->name('workspace');
     Route::get('/attendance', [EmployeeController::class, 'attendance'])->name('attendance');
+    Route::post('/attendance/clock-in', [EmployeeController::class, 'clockIn'])->name('attendance.clock-in');
+    Route::post('/attendance/clock-out', [EmployeeController::class, 'clockOut'])->name('attendance.clock-out');
     Route::get('/payslips', [EmployeeController::class, 'payslips'])->name('payslips');
     Route::get('/payslips/{paycheckID}/pdf', [EmployeeController::class, 'paycheckPdf'])->name('payslips.pdf');
     Route::get('/leave', [EmployeeController::class, 'leave'])->name('leave');
     Route::post('/leave', [EmployeeController::class, 'storeLeave'])->name('leave.store');
     Route::get('/salary-changes', [EmployeeController::class, 'salaryChanges'])->name('salary-changes');
-    Route::post('/attendance/clock-in', [EmployeeController::class, 'clockIn'])->name('clock-in');
-    Route::post('/attendance/clock-out', [EmployeeController::class, 'clockOut'])->name('clock-out');
 });
 
 Route::get('/employees/{employeeID}/picture', function ($employeeID) {
