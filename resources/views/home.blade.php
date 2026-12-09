@@ -8,6 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}?v=2">
   <style>
     :root {
       --ink: #182338;
@@ -1281,7 +1282,7 @@
       <a href="#how-it-works">How it works</a>
       <a href="#for-your-team">For your team</a>
       <a href="{{ url('/login') }}">Sign in</a>
-      <a class="button button-primary" href="mailto:hello@employease.com?subject=Employease%20demo%20request&amp;body=Hi%20Employease%20team%2C%0A%0AI%27d%20like%20to%20book%20a%20product%20demo.">View Watch demo <span aria-hidden="true">&nbsp;→</span></a>
+      <a class="button button-primary" href="mailto:hello@employease.com?subject=Employease%20demo%20request&amp;body=Hi%20Employease%20team%2C%0A%0AI%27d%20like%20to%20book%20a%20product%20demo.">Watch demo <span aria-hidden="true">&nbsp;→</span></a>
     </nav>
   </header>
 
@@ -1295,7 +1296,7 @@
             Your people, attendance, leave, and payroll. Finally working together in one thoughtful workspace.
           </p>
           <div class="hero-actions">
-            <a class="button button-primary" href="mailto:hello@employease.com?subject=Employease%20demo%20request&amp;body=Hi%20Employease%20team%2C%0A%0AI%27d%20like%20to%20book%20a%20product%20demo.">View Watch demo <span aria-hidden="true">&nbsp;→</span></a>
+            <a class="button button-primary" href="mailto:hello@employease.com?subject=Employease%20demo%20request&amp;body=Hi%20Employease%20team%2C%0A%0AI%27d%20like%20to%20book%20a%20product%20demo.">Watch demo <span aria-hidden="true">&nbsp;→</span></a>
             <a class="button button-secondary" href="#platform" aria-label="Explore the Employease platform">Explore the platform</a>
           </div>
           <p class="hero-note">Less admin. More time for your people.</p>
@@ -1472,7 +1473,7 @@
           <p>Make room for what matters most: your people.</p>
           <p class="cta-note">One home for your people, from the first day to every payday.</p>
         </div>
-        <a class="button button-primary" href="mailto:hello@employease.com?subject=Employease%20demo%20request&amp;body=Hi%20Employease%20team%2C%0A%0AI%27d%20like%20to%20book%20a%20product%20demo.">View Watch demo <span aria-hidden="true">&nbsp;→</span></a>
+        <a class="button button-primary" href="mailto:hello@employease.com?subject=Employease%20demo%20request&amp;body=Hi%20Employease%20team%2C%0A%0AI%27d%20like%20to%20book%20a%20product%20demo.">Watch demo <span aria-hidden="true">&nbsp;→</span></a>
       </div>
     </section>
   </main>

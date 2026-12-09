@@ -9,8 +9,13 @@ class EmployeeShift extends Model
     protected $primaryKey = 'shiftID';
     public $timestamps = false;
     protected $fillable = [
-    'scheduleID',
-    'startTime',
-    'endTime',
-];
+        'scheduleID',
+        'startTime',
+        'endTime',
+    ];
+
+    public function schedule()
+    {
+        return $this->belongsTo(EmployeeSchedule::class, 'scheduleID', 'scheduleID');
+    }
 }

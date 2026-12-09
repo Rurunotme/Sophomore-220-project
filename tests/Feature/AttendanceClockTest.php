@@ -92,7 +92,7 @@ it('lets an employee clock in once and clock out of the active shift', function 
     $this->actingAs($accounts['employee'])
         ->get(route('employee.attendance'))
         ->assertOk()
-        ->assertSee('Complete')
+        ->assertSee('1:05 PM')
         ->assertSee('1h 0m');
 });
 

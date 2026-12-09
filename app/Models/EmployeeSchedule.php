@@ -9,7 +9,12 @@ class EmployeeSchedule extends Model
     protected $primaryKey = 'scheduleID';
     public $timestamps = false;  
     protected $fillable = [
-    'employeeID',
-    'scheduleMonth',
-];
+        'employeeID',
+        'scheduleMonth',
+    ];
+
+    public function shifts()
+    {
+        return $this->hasMany(EmployeeShift::class, 'scheduleID', 'scheduleID');
+    }
 }

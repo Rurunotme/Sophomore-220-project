@@ -27,8 +27,7 @@ class Employee extends Authenticatable
     ];
 
     protected $hidden = [
-        'password',
-        'remember_token',
+        'password'
     ];
 
     protected function casts(): array

@@ -3,16 +3,16 @@
 namespace App\Http\Controllers;
 
 use App\Models\Employee;
+use App\Models\EmployeeShift;
 use App\Models\EmployeeTimePunch;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
-
+use Illuminate\Support\Facades\DB;
 use App\Models\LeaveRequest;
 use App\Models\Department;
 use App\Models\EmployeePaycheck;
 use App\Models\Role;
-use Carbon\Carbon;
 
 
 class EmployeeController extends Controller
@@ -58,26 +58,169 @@ class EmployeeController extends Controller
         ));
     }
 
-    public function attendance(){
+    public function attendance(Request $request)
+    {
         if (!$user = $this->getEmployeeUser()) {
             return redirect('/login');
         }
 
-        $activePunch = EmployeeTimePunch::where('employeeID', $user->employeeID)
+        $request->validate([
+            'from'  => ['nullable', 'date'],
+            'to'    => ['nullable', 'date', 'after_or_equal:from'],
+            'month' => ['nullable', 'regex:/^\d{4}-(0[1-9]|1[0-2])$/'],
+        ]);
+
+        $from = $request->query('from', now()->startOfMonth()->toDateString());
+        $to   = $request->query('to', now()->toDateString());
+
+        $openPunch = EmployeeTimePunch::where('employeeID', $user->employeeID)
             ->whereNull('punchout')
-            ->orderByDesc('punchID')
+            ->orderByDesc('punchIn')
             ->first();
-        $attendanceRecords = EmployeeTimePunch::where('employeeID', $user->employeeID)
+        $activePunch = $openPunch;
+        $attendanceSchedule = $this->attendanceSchedule();
+        $scheduledStart = $attendanceSchedule['scheduledStart'];
+        $scheduledShiftLabel = $attendanceSchedule['scheduledShiftLabel'];
+
+        // Hours summaries (a punch that is still open counts up to "now")
+        $weekStart  = now()->startOfWeek();
+        $monthStart = now()->startOfMonth();
+
+        $recent = EmployeeTimePunch::where('employeeID', $user->employeeID)
+            ->where('punchIn', '>=', $monthStart->copy()->min($weekStart))
+            ->get();
+
+        $minutesSince = function (Carbon $since) use ($recent) {
+            $seconds = $recent
+                ->filter(fn ($p) => Carbon::parse($p->punchIn)->gte($since))
+                ->sum(function ($p) {
+                    $in  = Carbon::parse($p->punchIn);
+                    $out = $p->punchout ? Carbon::parse($p->punchout) : now();
+                    return max(0, $in->diffInSeconds($out));
+                });
+
+            return (int) round($seconds / 60);
+        };
+
+        $todayMinutes = $minutesSince(now()->startOfDay());
+        $weekMinutes  = $minutesSince($weekStart);
+        $monthMinutes = $minutesSince($monthStart);
+
+        $punches = EmployeeTimePunch::where('employeeID', $user->employeeID)
+            ->whereDate('punchIn', '>=', $from)
+            ->whereDate('punchIn', '<=', $to)
             ->orderByDesc('punchIn')
-            ->paginate(25);
-        $lastCompletedPunch = EmployeeTimePunch::where('employeeID', $user->employeeID)
-            ->whereNotNull('punchout')
-            ->orderByDesc('punchIn')
+            ->paginate(10)
+            ->withQueryString();
+
+        $now = now();
+
+        // 1. Next scheduled shift (includes an active shift currently in progress)
+        $nextShiftRow = EmployeeShift::join('employee_schedules', 'employee_shifts.scheduleID', '=', 'employee_schedules.scheduleID')
+            ->where('employee_schedules.employeeID', $user->employeeID)
+            ->where('employee_shifts.endTime', '>', $now)
+            ->orderBy('employee_shifts.startTime')
+            ->select(
+                'employee_shifts.shiftID',
+                'employee_shifts.startTime',
+                'employee_shifts.endTime'
+            )
             ->first();
 
-        return view('employee.attendance', array_merge(
-            compact('user', 'activePunch', 'attendanceRecords', 'lastCompletedPunch'),
-            $this->attendanceSchedule()
+        $nextShift = null;
+        if ($nextShiftRow) {
+            $nsStart = Carbon::parse($nextShiftRow->startTime);
+            $nsEnd   = Carbon::parse($nextShiftRow->endTime);
+            $nsMins  = max(0, (int) round($nsStart->diffInSeconds($nsEnd) / 60));
+
+            if ($nsStart->lte($now) && $nsEnd->gt($now)) {
+                $statusLabel = 'In progress';
+            } elseif ($nsStart->isToday()) {
+                $statusLabel = 'Today';
+            } elseif ($nsStart->isTomorrow()) {
+                $statusLabel = 'Tomorrow';
+            } else {
+                $statusLabel = 'Upcoming';
+            }
+
+            $nextShift = [
+                'date_label'   => $nsStart->format('D, M j, Y'),
+                'time_range'   => $nsStart->format('g:i A') . ' – ' . $nsEnd->format('g:i A'),
+                'duration'     => intdiv($nsMins, 60) . 'h ' . ($nsMins % 60) . 'm',
+                'status_label' => $statusLabel,
+                'is_active'    => $nsStart->lte($now) && $nsEnd->gt($now),
+            ];
+        }
+
+        // 2. Monthly shift calendar data
+        $calendarMonth = $request->query('month', $now->format('Y-m'));
+        $calStart      = Carbon::createFromFormat('Y-m', $calendarMonth)->startOfMonth();
+        $calEnd        = $calStart->copy()->endOfMonth();
+
+        $monthShifts = EmployeeShift::join('employee_schedules', 'employee_shifts.scheduleID', '=', 'employee_schedules.scheduleID')
+            ->where('employee_schedules.employeeID', $user->employeeID)
+            ->where('employee_shifts.startTime', '>=', $calStart->copy()->startOfDay())
+            ->where('employee_shifts.startTime', '<=', $calEnd->copy()->endOfDay())
+            ->orderBy('employee_shifts.startTime')
+            ->select(
+                'employee_shifts.shiftID',
+                'employee_shifts.startTime',
+                'employee_shifts.endTime'
+            )
+            ->get();
+
+        $shiftsByDate = [];
+        foreach ($monthShifts as $shift) {
+            $sStart  = Carbon::parse($shift->startTime);
+            $sEnd    = Carbon::parse($shift->endTime);
+            $dateKey = $sStart->toDateString();
+            $mins    = max(0, (int) round($sStart->diffInSeconds($sEnd) / 60));
+
+            $shiftsByDate[$dateKey][] = [
+                'id'       => $shift->shiftID,
+                'start'    => $sStart->format('g:i A'),
+                'end'      => $sEnd->format('g:i A'),
+                'range'    => $sStart->format('g:i A') . ' – ' . $sEnd->format('g:i A'),
+                'duration' => intdiv($mins, 60) . 'h ' . ($mins % 60) . 'm',
+            ];
+        }
+
+        // Default selected day on initial load (today if viewing current month, else first shift day)
+        if ($calStart->isSameMonth($now)) {
+            $selectedDate = $now->toDateString();
+        } elseif (!empty($shiftsByDate)) {
+            $selectedDate = array_key_first($shiftsByDate);
+        } else {
+            $selectedDate = $calStart->toDateString();
+        }
+
+        $calendar = [
+            'month'         => $calendarMonth,
+            'label'         => $calStart->format('F Y'),
+            'prev_month'    => $calStart->copy()->subMonth()->format('Y-m'),
+            'next_month'    => $calStart->copy()->addMonth()->format('Y-m'),
+            'leading_empty' => $calStart->dayOfWeek, // 0 (Sun) - 6 (Sat)
+            'days_in_month' => $calStart->daysInMonth,
+            'today'         => $now->toDateString(),
+            'selected_date' => $selectedDate,
+            'shift_count'   => $monthShifts->count(),
+        ];
+
+        return view('employee.attendance', compact(
+            'user',
+            'activePunch',
+            'openPunch',
+            'punches',
+            'from',
+            'to',
+            'todayMinutes',
+            'weekMinutes',
+            'monthMinutes',
+            'nextShift',
+            'shiftsByDate',
+            'calendar',
+            'scheduledStart',
+            'scheduledShiftLabel'
         ));
     }
 
@@ -96,29 +239,29 @@ class EmployeeController extends Controller
         }
 
         $clockedIn = DB::transaction(function () use ($user) {
+            // Lock the employee row so a double-click can't create two open punches
             Employee::whereKey($user->employeeID)->lockForUpdate()->firstOrFail();
 
-            $activePunchExists = EmployeeTimePunch::where('employeeID', $user->employeeID)
+            $alreadyOpen = EmployeeTimePunch::where('employeeID', $user->employeeID)
                 ->whereNull('punchout')
                 ->exists();
 
-            if ($activePunchExists) {
+            if ($alreadyOpen) {
                 return false;
             }
 
             EmployeeTimePunch::create([
                 'employeeID' => $user->employeeID,
-                'punchIn' => now(),
+                'punchIn'    => now(),
             ]);
 
             return true;
         });
 
-        if (!$clockedIn) {
-            return redirect()->route('employee.attendance')->with('error', 'You are already clocked in.');
-        }
-
-        return redirect()->route('employee.attendance')->with('status', 'Clocked in successfully.');
+        return redirect()->route('employee.attendance')->with(
+            $clockedIn ? 'status' : 'error',
+            $clockedIn ? 'Clocked in successfully.' : 'You are already clocked in.'
+        );
     }
 
     public function clockOut()
@@ -137,17 +280,25 @@ class EmployeeController extends Controller
                 ->first();
 
             if (!$activePunch) {
-                return false;
+                return 'not_clocked_in';
+            }
+
+            if (now()->lte($activePunch->punchIn)) {
+                return 'too_soon';
             }
 
             $activePunch->punchout = now();
             $activePunch->save();
 
-            return true;
+            return 'clocked_out';
         });
 
-        if (!$clockedOut) {
+        if ($clockedOut === 'not_clocked_in') {
             return redirect()->route('employee.attendance')->with('error', 'You are not currently clocked in.');
+        }
+
+        if ($clockedOut === 'too_soon') {
+            return redirect()->route('employee.attendance')->with('error', 'Please wait a moment before clocking out.');
         }
 
         return redirect()->route('employee.attendance')->with('status', 'Clocked out successfully.');
