@@ -582,6 +582,10 @@
       opacity: 0.65;
     }
 
+    .employee-avatar:disabled {
+      cursor: not-allowed;
+    }
+
     @media (max-width: 680px) {
       .employee-filters {
         grid-template-columns: minmax(0, 1fr) minmax(120px, 0.6fr);
@@ -806,7 +810,6 @@
       if (editDialog && editForm) {
         const activeRadio = document.getElementById('edit-status-active');
         const inactiveRadio = document.getElementById('edit-status-inactive');
-        const fields = editForm.querySelector('[data-edit-fields]');
         const inactiveNote = editForm.querySelector('[data-inactive-note]');
 
         const nameInput = document.getElementById('edit-name');
@@ -818,7 +821,6 @@
 
         function syncEditableState() {
           const isActive = activeRadio.checked;
-          if (fields) fields.disabled = !isActive;
           if (inactiveNote) inactiveNote.hidden = isActive;
         }
 
@@ -974,6 +976,7 @@
                     <button
                       class="employee-avatar"
                       type="button"
+                      @disabled(!$employee->isCurrentEmployee)
                       aria-label="Preview profile picture for {{ $employee->name }}"
                       data-employee-name="{{ $employee->name }}"
                       data-upload-url="{{ route('admin.employees.upload-profilePicture', $employee->employeeID) }}"
@@ -1122,10 +1125,6 @@
             Inactive
           </label>
         </fieldset>
-
-        <p class="employee-inactive-note" data-inactive-note hidden>
-          Employee details are locked while status is set to Inactive. Switch to Active to edit.
-        </p>
 
         <fieldset class="employee-edit-fieldset" data-edit-fields>
           <div class="employee-field">

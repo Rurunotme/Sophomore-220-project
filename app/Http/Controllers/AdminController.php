@@ -1221,27 +1221,8 @@ class AdminController extends Controller
 
         $employee = Employee::findOrFail($employeeID);
 
-        $request->validate([
-            'isCurrentEmployee' => ['required', 'boolean'],
-        ]);
-
-        $isCurrentEmployee = $request->boolean('isCurrentEmployee');
-
-        // Setting to (or keeping as) inactive: ignore all other profile fields
-        if (!$isCurrentEmployee) {
-            if ($employee->isCurrentEmployee) {
-                $employee->update([
-                    'isCurrentEmployee' => 0,
-                ]);
-            }
-
-            return redirect()
-                ->back()
-                ->with('status', 'Employee marked as inactive.');
-        }
-
-        // Active (already true or changed to true): validate and update profile info
         $validated = $request->validate([
+            'isCurrentEmployee' => ['required', 'boolean'],
             'name' => ['required', 'string', 'max:255'],
             'roleID' => ['required', 'integer', 'exists:roles,roleID'],
             'departmentID' => ['nullable', 'integer', 'exists:departments,departmentID'],
@@ -1254,13 +1235,20 @@ class AdminController extends Controller
             'phone' => ['required', 'string', 'max:20'],
         ]);
 
-        $validated['isCurrentEmployee'] = 1;
-
+        $validated['isCurrentEmployee'] = $request->boolean('isCurrentEmployee');
         $employee->update($validated);
+
+        $message = $validated['isCurrentEmployee']
+            ? 'Employee profile updated.'
+            : 'Employee marked as inactive.';
+
+        if ($request->expectsJson()) {
+            return response()->json(['message' => $message]);
+        }
 
         return redirect()
             ->back()
-            ->with('status', 'Employee profile updated.');
+            ->with('status', $message);
     }
 
     public function storeEmployee(Request $request)

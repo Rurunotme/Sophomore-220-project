@@ -160,6 +160,119 @@
       object-fit: cover;
     }
 
+    .admin-profile-trigger {
+      display: inline-grid;
+      flex: 0 0 34px;
+      place-items: center;
+      width: 34px;
+      height: 34px;
+      padding: 0;
+      border: 0;
+      border-radius: 50%;
+      background: transparent;
+    }
+
+    .admin-profile-dialog {
+      width: min(380px, calc(100% - 32px));
+      max-width: 380px;
+      padding: 0;
+      border: 0;
+      border-radius: 12px;
+      color: var(--text);
+      box-shadow: 0 18px 50px rgba(24, 35, 56, 0.2);
+    }
+
+    .admin-profile-dialog::backdrop {
+      background: rgba(24, 35, 56, 0.45);
+    }
+
+    .admin-profile-modal {
+      padding: 24px;
+      text-align: center;
+    }
+
+    .admin-profile-modal h2 {
+      margin: 0 0 6px;
+      font-size: 17px;
+    }
+
+    .admin-profile-name {
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .admin-profile-preview-wrap {
+      position: relative;
+      width: 96px;
+      height: 96px;
+      margin: 18px auto;
+    }
+
+    .admin-profile-preview {
+      display: grid;
+      place-items: center;
+      width: 96px;
+      height: 96px;
+      margin: 0;
+      overflow: hidden;
+      border-radius: 50%;
+      background: var(--primary-light);
+      color: var(--primary);
+      font-size: 30px;
+      font-weight: 600;
+    }
+
+    .admin-profile-preview img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .admin-profile-remove {
+      position: absolute;
+      right: -4px;
+      bottom: -4px;
+      display: grid;
+      place-items: center;
+      width: 26px;
+      height: 26px;
+      padding: 0;
+      border: 1px solid #9aa2b1;
+      border-radius: 50%;
+      color: #d92d20;
+      background: #fff;
+      font-size: 19px;
+      font-weight: 700;
+      line-height: 1;
+    }
+
+    .admin-profile-file {
+      display: block;
+      width: 100%;
+      margin: 16px 0;
+      font-size: 12px;
+    }
+
+    .admin-profile-error {
+      margin: 8px 0;
+      color: #b42332;
+      font-size: 12px;
+    }
+
+    .admin-profile-cancel,
+    .admin-profile-save {
+      padding: 8px 16px;
+      border: 0;
+      border-radius: 6px;
+      color: var(--primary);
+      background: transparent;
+    }
+
+    .admin-profile-save {
+      color: #fff;
+      background: var(--primary);
+    }
+
     .profile strong { display: block; font-size: 12px; }
     .profile small { color: var(--muted); font-size: 10px; }
 
@@ -529,13 +642,22 @@
       </nav>
 
       <div class="profile">
-        <img
-          class="avatar"
-          src="{{ route('employee.picture', $user->employeeID) }}"
-          alt="{{ $user->name }}"
-          onerror="this.hidden = true; this.nextElementSibling.hidden = false;"
+        <button
+          class="admin-profile-trigger"
+          type="button"
+          aria-label="Change profile picture"
+          data-profile-name="{{ $user->name }}"
+          data-upload-url="{{ route('admin.employees.upload-profilePicture', $user->employeeID) }}"
+          data-delete-url="{{ route('admin.employees.delete-profilePicture', $user->employeeID) }}"
         >
-        <div class="avatar" aria-hidden="true" hidden>{{ $userInitials }}</div>
+          <img
+            class="avatar"
+            src="{{ route('employee.picture', $user->employeeID) }}"
+            alt=""
+            onerror="this.hidden = true; this.nextElementSibling.hidden = false;"
+          >
+          <span class="avatar admin-profile-initial" aria-hidden="true" hidden>{{ $userInitials }}</span>
+        </button>
         <div>
           <strong>{{ $user->name }}</strong>
           <small>Workspace admin</small>
@@ -553,13 +675,22 @@
     <div class="workspace">
       <header class="topbar">
         <span class="breadcrumb" id="breadcrumb">@yield('title', 'Overview')</span>
-        <img
-          class="avatar"
-          src="{{ route('employee.picture', $user->employeeID) }}"
-          alt="{{ $user->name }}"
-          onerror="this.hidden = true; this.nextElementSibling.hidden = false;"
+        <button
+          class="admin-profile-trigger"
+          type="button"
+          aria-label="Change profile picture"
+          data-profile-name="{{ $user->name }}"
+          data-upload-url="{{ route('admin.employees.upload-profilePicture', $user->employeeID) }}"
+          data-delete-url="{{ route('admin.employees.delete-profilePicture', $user->employeeID) }}"
         >
-        <div class="avatar" aria-hidden="true" hidden>{{ $userInitials }}</div>
+          <img
+            class="avatar"
+            src="{{ route('employee.picture', $user->employeeID) }}"
+            alt=""
+            onerror="this.hidden = true; this.nextElementSibling.hidden = false;"
+          >
+          <span class="avatar admin-profile-initial" aria-hidden="true" hidden>{{ $userInitials }}</span>
+        </button>
       </header>
 
       <main id="main-content">
@@ -585,6 +716,199 @@
       </main>
     </div>
   </div>
+
+  <dialog class="admin-profile-dialog" id="admin-profile-dialog" aria-labelledby="admin-profile-title">
+    <form id="admin-profile-form" method="POST" enctype="multipart/form-data">
+      @csrf
+      <div class="admin-profile-modal">
+        <h2 id="admin-profile-title">Upload profile picture</h2>
+        <p class="admin-profile-name" id="admin-profile-name"></p>
+        <div class="admin-profile-preview-wrap">
+          <div class="admin-profile-preview">
+            <span id="admin-profile-initial" aria-hidden="true"></span>
+            <img id="admin-profile-image" alt="" hidden>
+          </div>
+          <button
+            class="admin-profile-remove"
+            id="admin-profile-delete"
+            type="button"
+            aria-label="Remove profile picture"
+            title="Remove profile picture"
+            hidden
+          >&times;</button>
+        </div>
+        <input
+          class="admin-profile-file"
+          id="admin-profile-file"
+          name="picture"
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+        >
+        <p class="admin-profile-error" id="admin-profile-error" role="status" aria-live="polite" hidden></p>
+        <button class="admin-profile-save" id="admin-profile-save" type="button" hidden>Save as profile picture</button>
+        <button class="admin-profile-cancel" id="admin-profile-cancel" type="button">Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      const dialog = document.getElementById('admin-profile-dialog');
+      const form = document.getElementById('admin-profile-form');
+      const profileName = document.getElementById('admin-profile-name');
+      const previewImage = document.getElementById('admin-profile-image');
+      const previewInitial = document.getElementById('admin-profile-initial');
+      const fileInput = document.getElementById('admin-profile-file');
+      const errorMessage = document.getElementById('admin-profile-error');
+      const saveButton = document.getElementById('admin-profile-save');
+      const deleteButton = document.getElementById('admin-profile-delete');
+      const cancelButton = document.getElementById('admin-profile-cancel');
+      const profileTriggers = document.querySelectorAll('.admin-profile-trigger');
+      let activeTrigger = null;
+
+      function showError(message) {
+        errorMessage.textContent = message;
+        errorMessage.hidden = false;
+      }
+
+      function clearError() {
+        errorMessage.textContent = '';
+        errorMessage.hidden = true;
+      }
+
+      profileTriggers.forEach(function (trigger) {
+        trigger.addEventListener('click', function () {
+          activeTrigger = trigger;
+          profileName.textContent = trigger.dataset.profileName;
+          form.action = trigger.dataset.uploadUrl;
+          deleteButton.dataset.deleteUrl = trigger.dataset.deleteUrl;
+          fileInput.value = '';
+          saveButton.hidden = true;
+          clearError();
+
+          const image = trigger.querySelector('img');
+          const initial = trigger.querySelector('.admin-profile-initial');
+          deleteButton.hidden = image.hidden;
+          if (!image.hidden) {
+            previewImage.src = image.src;
+            previewImage.hidden = false;
+            previewInitial.hidden = true;
+          } else {
+            previewInitial.textContent = initial.textContent.trim();
+            previewInitial.hidden = false;
+            previewImage.hidden = true;
+          }
+
+          dialog.showModal();
+        });
+      });
+
+      fileInput.addEventListener('change', function () {
+        const file = fileInput.files[0];
+        if (!file) return;
+
+        if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+          showError('Please choose a JPG, PNG or WebP image.');
+          fileInput.value = '';
+          saveButton.hidden = true;
+          return;
+        }
+
+        if (file.size > 2 * 1024 * 1024) {
+          showError('File is too large. Max size is 2MB.');
+          fileInput.value = '';
+          saveButton.hidden = true;
+          return;
+        }
+
+        clearError();
+        const reader = new FileReader();
+        reader.addEventListener('load', function () {
+          previewImage.src = reader.result;
+          previewImage.hidden = false;
+          previewInitial.hidden = true;
+          saveButton.hidden = false;
+        });
+        reader.addEventListener('error', function () {
+          showError('The image could not be previewed.');
+        });
+        reader.readAsDataURL(file);
+      });
+
+      saveButton.addEventListener('click', async function () {
+        if (!activeTrigger || !fileInput.files[0]) return;
+
+        saveButton.disabled = true;
+        try {
+          const response = await fetch(form.action, {
+            method: 'POST',
+            headers: { Accept: 'application/json' },
+            body: new FormData(form),
+          });
+          const result = await response.json();
+          if (!response.ok) {
+            throw new Error(result.message || 'Upload failed.');
+          }
+
+          const imageUrl = new URL(result.url, window.location.origin);
+          imageUrl.searchParams.set('v', Date.now().toString());
+          profileTriggers.forEach(function (trigger) {
+            const image = trigger.querySelector('img');
+            image.src = imageUrl.toString();
+            image.hidden = false;
+            trigger.querySelector('.admin-profile-initial').hidden = true;
+          });
+          dialog.close();
+        } catch (error) {
+          showError(error.message || 'Upload failed.');
+        } finally {
+          saveButton.disabled = false;
+        }
+      });
+
+      deleteButton.addEventListener('click', async function () {
+        if (!activeTrigger || !confirm('Are you sure you want to delete this profile picture?')) return;
+
+        deleteButton.disabled = true;
+        try {
+          const response = await fetch(deleteButton.dataset.deleteUrl, {
+            method: 'DELETE',
+            headers: {
+              Accept: 'application/json',
+              'X-CSRF-TOKEN': form.querySelector('input[name="_token"]').value,
+            },
+          });
+          const result = await response.json();
+          if (!response.ok) {
+            throw new Error(result.message || 'Could not delete the profile picture.');
+          }
+
+          profileTriggers.forEach(function (trigger) {
+            trigger.querySelector('img').hidden = true;
+            trigger.querySelector('.admin-profile-initial').hidden = false;
+          });
+          dialog.close();
+        } catch (error) {
+          showError(error.message || 'Could not delete the profile picture.');
+        } finally {
+          deleteButton.disabled = false;
+        }
+      });
+
+      cancelButton.addEventListener('click', function () {
+        fileInput.value = '';
+        saveButton.hidden = true;
+        clearError();
+        dialog.close();
+      });
+
+      dialog.addEventListener('cancel', function () {
+        fileInput.value = '';
+        saveButton.hidden = true;
+        clearError();
+      });
+    });
+  </script>
 
   @stack('scripts')
 </body>
