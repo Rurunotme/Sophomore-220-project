@@ -1411,7 +1411,6 @@
             <li><span class="check" aria-hidden="true">✓</span><span>Request time off and follow its status</span></li>
             <li><span class="check" aria-hidden="true">✓</span><span>Find payslips when you need them</span></li>
           </ul>
-          <a class="employee-link" href="{{ url('/employeeportal') }}">Meet the employee workspace <span aria-hidden="true">&nbsp;→</span></a>
         </div>
 
         <div class="portal-window" role="img" aria-label="Illustration of an employee's Employease workspace">
