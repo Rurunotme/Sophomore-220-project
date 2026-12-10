@@ -51,9 +51,99 @@ class EmployeeController extends Controller
             ->orderByDesc('punchIn')
             ->limit(2)
             ->get();
+        $now = now();
+    $role = Role::where('roleID', $user->roleID)->first();
+
+    // Recent payslips (latest 3)
+    $deductionMultiplier = AdminController::DEDUCTION_RATE;
+    $recentPayslips = EmployeePaycheck::where('employeeID', $user->employeeID)
+        ->orderByDesc('payPeriodEnd')
+        ->orderByDesc('paycheckID')
+        ->limit(3)
+        ->get()
+        ->map(function ($paycheck) use ($deductionMultiplier) {
+            $grossPay   = (float) $paycheck->grossPaymentAmount;
+            $deductions = round($grossPay * $deductionMultiplier, 2);
+
+            return [
+                'id'          => $paycheck->paycheckID,
+                'month_label' => Carbon::parse($paycheck->payPeriodEnd)->format('F Y'),
+                'net_pay'     => round($grossPay - $deductions, 2),
+                'status'      => $paycheck->paymentStatus,
+            ];
+        });
+
+    // Leave summary & preview
+    $today = today()->toDateString();
+    $upcomingLeave = LeaveRequest::where('employeeID', $user->employeeID)
+        ->whereDate('returnDate', '>=', $today)
+        ->orderBy('leaveDate')
+        ->orderBy('requestID')
+        ->get()
+        ->map(fn ($leave) => $this->formatLeaveRequest($leave));
+
+    $leavePreview = $upcomingLeave->take(3);
+    if ($leavePreview->isEmpty()) {
+        $leavePreview = LeaveRequest::where('employeeID', $user->employeeID)
+            ->orderByDesc('leaveDate')
+            ->orderByDesc('requestID')
+            ->limit(3)
+            ->get()
+            ->map(fn ($leave) => $this->formatLeaveRequest($leave));
+    }
+
+    $upcomingLeaveCount = $upcomingLeave->count();
+    $pendingLeaveCount  = LeaveRequest::where('employeeID', $user->employeeID)
+        ->where('status', 'Pending')
+        ->count();
+
+    $approvedDaysThisYear = LeaveRequest::where('employeeID', $user->employeeID)
+        ->where('status', 'Approved')
+        ->whereYear('leaveDate', $now->year)
+        ->get()
+        ->sum(function ($leave) {
+            $start  = Carbon::parse($leave->leaveDate)->startOfDay();
+            $return = Carbon::parse($leave->returnDate)->startOfDay();
+            return max(1, (int) $start->diffInDays($return));
+        });
+
+    // Current compensation preview
+    $db = Employee::query()->getConnection();
+    $latestEffectiveSalary = $db->table('salary_changes')
+        ->where('employeeID', $user->employeeID)
+        ->where('updateTime', '<=', $now)
+        ->orderByDesc('updateTime')
+        ->orderByDesc('salaryUpdateID')
+        ->first();
+
+    if ($latestEffectiveSalary) {
+        $currentRate      = (float) $latestEffectiveSalary->newSalary;
+        $currentType      = $latestEffectiveSalary->newSalaryType;
+        $latestSalaryDate = Carbon::parse($latestEffectiveSalary->updateTime)->format('M j, Y');
+    } else {
+        $earliestFutureSalary = $db->table('salary_changes')
+            ->where('employeeID', $user->employeeID)
+            ->where('updateTime', '>', $now)
+            ->orderBy('updateTime')
+            ->orderBy('salaryUpdateID')
+            ->first();
+
+        if ($earliestFutureSalary) {
+            $currentRate = (float) $earliestFutureSalary->oldSalary;
+            $currentType = $earliestFutureSalary->oldSalaryType;
+        } else {
+            $currentRate = (float) ($role->salary ?? 0);
+            $currentType = !empty($role?->isSalary) ? 'salary' : 'hourly';
+        }
+        $latestSalaryDate = null;
+    }
+
+    $currentRateFormatted = $currentType === 'hourly'
+        ? '$' . number_format($currentRate, 2) . '/hr'
+        : '$' . number_format($currentRate, 2) . '/yr';
 
         return view('employee.workspace', array_merge(
-            compact('user', 'activePunch', 'recentAttendanceRecords'),
+            compact('user', 'activePunch', 'recentAttendanceRecords', 'recentPayslips','leavePreview','upcomingLeaveCount','pendingLeaveCount','approvedDaysThisYear','currentRateFormatted','latestSalaryDate'),
             $this->attendanceSchedule()
         ));
     }
