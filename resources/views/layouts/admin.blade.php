@@ -539,7 +539,7 @@
       .nav-label { margin-top: 24px; }
       .navigation { display: flex; overflow-x: auto; margin-top: 12px; }
       .nav-link { flex-shrink: 0; }
-      .profile { display: none; }
+      .sidebar .profile { display: none; }
       .topbar { min-height: 56px; padding: 12px 20px; }
       main { padding: 24px 16px; }
       .stats-grid { gap: 12px; }

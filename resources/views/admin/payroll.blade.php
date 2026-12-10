@@ -26,7 +26,17 @@
     .button-primary:hover { background: #5343e0; }
     .button:disabled { cursor: not-allowed; opacity: 0.65; }
 
-    .stat-value { font-variant-numeric: tabular-nums; }
+    .stats-grid .card {
+        container-type: inline-size;
+        overflow: hidden;
+    }
+
+    .stat-value {
+        font-size: clamp(16px, 12.5cqi, 29px);
+        line-height: 1.2;
+        font-variant-numeric: tabular-nums;
+        overflow-wrap: anywhere;
+    }
 
     .card-highlight {
         border-color: var(--primary-light);
@@ -98,6 +108,16 @@
         font-variant-numeric: tabular-nums;
     }
 
+    .payroll-table .profile {
+        display: flex;
+        min-width: 0;
+    }
+    .payroll-table .profile > div {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
     .employee-name,
     .net-pay {
         color: var(--text);
@@ -146,6 +166,13 @@
             flex-direction: column;
         }
         .panel-heading { gap: 12px; }
+        .calculation-meta { white-space: normal; }
+    }
+
+    @media (max-width: 480px) {
+        .stats-grid {
+            grid-template-columns: minmax(0, 1fr);
+        }
     }
 </style>
 @endpush
@@ -192,14 +219,14 @@
         <article class="card">
             <p>Overtime pay</p>
             <strong class="stat-value">
-                + ${{ number_format($summary['overtime'], 2) }}
+                +&nbsp;${{ number_format($summary['overtime'], 2) }}
             </strong>
         </article>
 
         <article class="card">
             <p>Deductions ({{ $deductionRate ?? 7 }}%)</p>
             <strong class="stat-value">
-                − ${{ number_format($summary['deductions'], 2) }}
+                −&nbsp;${{ number_format($summary['deductions'], 2) }}
             </strong>
         </article>
 
@@ -365,13 +392,6 @@
                 of {{ number_format($employeeCount) }} employees
             </p>
 
-            @if($reviewUrl)
-                <a href="{{ $reviewUrl }}" class="text-link">
-                    Review all employees <span aria-hidden="true">→</span>
-                </a>
-            @else
-                <span class="unavailable">Review all employees →</span>
-            @endif
         </footer>
     </section>
 
