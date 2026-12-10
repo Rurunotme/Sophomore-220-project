@@ -479,11 +479,6 @@
       background: #f7f8fb;
     }
 
-    openCreateButton.addEventListener('click', function () {
-          createForm.reset();
-          createDialog.showModal();
-        });
-
     .employee-edit-fieldset {
       display: grid;
       gap: 12px;
@@ -586,6 +581,68 @@
       cursor: not-allowed;
     }
 
+    .employee-profile-upload {
+      display: grid;
+      justify-items: center;
+      gap: 6px;
+      margin: 16px 0;
+    }
+
+    .employee-profile-upload-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 36px;
+      padding: 8px 16px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--primary-light);
+      color: var(--primary);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+
+    .employee-profile-upload-btn:hover {
+      border-color: var(--primary);
+      background: var(--primary);
+      color: #fff;
+    }
+
+    .employee-profile-upload:has(input:focus-visible) .employee-profile-upload-btn {
+      outline: 2px solid var(--primary);
+      outline-offset: 2px;
+    }
+
+    .employee-profile-filename {
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    .employee-profile-actions {
+      display: flex;
+      justify-content: center;
+      gap: 8px;
+      margin-top: 16px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+    }
+
+    .employee-profile-actions .button:hover {
+      background: var(--background);
+    }
+
+    .employee-profile-actions .button-primary:hover {
+      border-color: #5343e0;
+      background: #5343e0;
+    }
+
     @media (max-width: 680px) {
       .employee-filters {
         grid-template-columns: minmax(0, 1fr) minmax(120px, 0.6fr);
@@ -636,7 +693,8 @@
       const saveProfileButton = document.getElementById('employee-profile-save'); // save profile
       const deleteProfilePictureButton = document.getElementById('employee-profile-delete');
       const uploadForm = document.getElementById('uploadForm');
-      
+      const fileNameLabel = document.getElementById('employee-profile-filename');
+      const defaultFileHint = 'JPG, PNG, or WebP · Max 2MB';
       // Show error messages ----
       function showMessage(message) {
         errorMessage.textContent = message;
@@ -651,6 +709,7 @@
           uploadForm.action = profile.dataset.uploadUrl;
           deleteProfilePictureButton.dataset.deleteUrl = profile.dataset.deleteUrl;
           fileInput.value = '';
+          fileNameLabel.textContent = defaultFileHint;
           saveProfileButton.hidden = true;
           deleteProfilePictureButton.hidden = !profile.querySelector('img');
           errorMessage.textContent = '';
@@ -725,6 +784,7 @@
         if (!allowedImageType.includes(file.type)) {
           showMessage('Please choose a JPG, PNG or WebP image.');
           fileInput.value = '';
+          fileNameLabel.textContent = defaultFileHint;
           return;
         }
 
@@ -732,9 +792,12 @@
         if (file.size > maxProfileSize) {
           showMessage('File is too large. Max size is 2MB.');
           fileInput.value = '';
+          fileNameLabel.textContent = defaultFileHint;
           return;
         }
 
+        
+        fileNameLabel.textContent = file.name;
         const reader = new FileReader();
         reader.addEventListener('load', async function () {
           previewImage.src = reader.result;
@@ -1089,16 +1152,30 @@
             >&times;</button>
           </div>
           <!-- Upload profile ----------------------------- -->
-          <input
-            class="employee-profile-file"
-            id="employee-profile-file"
-            name="picture"
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-          >
+          <div class="employee-profile-upload">
+            <input
+              class="employee-visually-hidden"
+              id="employee-profile-file"
+              name="picture"
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+            >
+            <label class="employee-profile-upload-btn" for="employee-profile-file">
+              Choose photo
+            </label>
+            <span class="employee-profile-filename" id="employee-profile-filename">
+              JPG, PNG, or WebP · Max 2MB
+            </span>
+          </div>
+
           <p class="employee-profile-error" id="employee-profile-error" role="status" aria-live="polite" hidden></p>
-          <button class="employee-profile-save" id="employee-profile-save" hidden=true type="button">Save as profile picture</button>
-          <button class="employee-profile-cancel" id="employee-profile-cancel" type="button">Cancel</button>
+
+          <div class="employee-profile-actions">
+            <button class="button" id="employee-profile-cancel" type="button">Cancel</button>
+            <button class="button button-primary" id="employee-profile-save" type="button" hidden>
+              Save photo
+            </button>
+          </div>
         </div>
       </form>
     </dialog>
