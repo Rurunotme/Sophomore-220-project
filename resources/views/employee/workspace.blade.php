@@ -89,21 +89,24 @@
               </tr>
             </thead>
             <tbody>
-              <tr>
-                <td>October 2026</td>
-                <td>$5,200.00</td>
-                <td><span class="badge badge-success">Paid</span></td>
-              </tr>
-              <tr>
-                <td>September 2026</td>
-                <td>$5,150.00</td>
-                <td><span class="badge badge-success">Paid</span></td>
-              </tr>
-              <tr>
-                <td>August 2026</td>
-                <td>$5,125.00</td>
-                <td><span class="badge badge-success">Paid</span></td>
-              </tr>
+              <@forelse ($recentPayslips as $payslip)
+                @php
+                  $badgeClass = match ($payslip['status']) {
+                    'Paid' => 'badge-success',
+                    'Failed', 'Cancelled' => 'badge-negative',
+                    default => 'badge-pending',
+                  };
+                @endphp
+                <tr>
+                  <td>{{ $payslip['month_label'] }}</td>
+                  <td>${{ number_format($payslip['net_pay'], 2) }}</td>
+                  <td><span class="badge {{ $badgeClass }}">{{ $payslip['status'] }}</span></td>
+                </tr>
+              @empty
+                <tr>
+                  <td colspan="3">No payslips recorded yet.</td>
+                </tr>
+              @endforelse
             </tbody>
           </table>
         </div>
@@ -116,13 +119,13 @@
         <p>Check your balance and manage leave requests.</p>
 
         <div class="balance">
-          <span>Annual leave balance</span>
-          <strong>12 days available</strong>
+          <span>Approved leave ({{ now()->year }})</span>
+          <strong>{{ $approvedDaysThisYear }} {{ $approvedDaysThisYear === 1 ? 'day' : 'days' }} used</strong>
         </div>
 
         <dl class="details">
-          <div><dt>Allowance year</dt><dd>2026</dd></div>
-          <div><dt>Pending requests</dt><dd>1 request</dd></div>
+          <div><dt>Upcoming requests</dt><dd>{{ $upcomingLeaveCount }}</dd></div>
+          <div><dt>Pending requests</dt><dd>{{ $pendingLeaveCount }} {{ $pendingLeaveCount === 1 ? 'request' : 'requests' }}</dd></div>
         </dl>
 
         <a class="button button-primary" href="{{ route('employee.leave') }}">
@@ -133,28 +136,34 @@
       <section class="card" aria-labelledby="leave-preview-title">
         <h2 id="leave-preview-title">My leave status</h2>
 
-        <ul class="request-list">
-          <li>
-            <div>
-              <strong>Annual leave</strong>
-              <p>Nov 23–24, 2026</p>
-            </div>
-            <span class="badge badge-pending">Pending</span>
-          </li>
-          <li>
-            <div>
-              <strong>Annual leave</strong>
-              <p>Oct 19–20, 2026</p>
-            </div>
-            <span class="badge badge-success">Approved</span>
-          </li>
+       <ul class="request-list">
+          @forelse ($leavePreview as $leave)
+            <li>
+              <div>
+                <strong>{{ $leave['reason'] }}</strong>
+                <p>{{ $leave['date_range'] }} · {{ $leave['days'] }} {{ $leave['days'] === 1 ? 'day' : 'days' }}</p>
+              </div>
+              <span class="badge {{ $leave['badge_class'] }}">{{ $leave['status'] }}</span>
+            </li>
+          @empty
+            <li>
+              <div>
+                <strong>No leave requests</strong>
+                <p>You have no requests on file.</p>
+              </div>
+            </li>
+          @endforelse
         </ul>
       </section>
 
       <section class="card" aria-labelledby="salary-preview-title">
         <h2 id="salary-preview-title">Salary changes</h2>
-        <p>Review your compensation history and effective dates.</p>
-        <div class="card-footer">
+<p>
+          Current rate: <strong>{{ $currentRateFormatted }}</strong>
+          @if ($latestSalaryDate)
+            · Effective {{ $latestSalaryDate }}
+          @endif
+        </p>        <div class="card-footer">
           <a class="text-link" href="{{ route('employee.salary-changes') }}">
             View salary history →
           </a>
