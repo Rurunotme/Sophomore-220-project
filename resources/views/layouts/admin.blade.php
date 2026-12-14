@@ -642,14 +642,6 @@
       </nav>
 
       <div class="profile">
-        <button
-          class="admin-profile-trigger"
-          type="button"
-          aria-label="Change profile picture"
-          data-profile-name="{{ $user->name }}"
-          data-upload-url="{{ route('admin.employees.upload-profilePicture', $user->employeeID) }}"
-          data-delete-url="{{ route('admin.employees.delete-profilePicture', $user->employeeID) }}"
-        >
           <img
             class="avatar"
             src="{{ route('employee.picture', $user->employeeID) }}"
@@ -675,14 +667,6 @@
     <div class="workspace">
       <header class="topbar">
         <span class="breadcrumb" id="breadcrumb">@yield('title', 'Overview')</span>
-        <button
-          class="admin-profile-trigger"
-          type="button"
-          aria-label="Change profile picture"
-          data-profile-name="{{ $user->name }}"
-          data-upload-url="{{ route('admin.employees.upload-profilePicture', $user->employeeID) }}"
-          data-delete-url="{{ route('admin.employees.delete-profilePicture', $user->employeeID) }}"
-        >
           <img
             class="avatar"
             src="{{ route('employee.picture', $user->employeeID) }}"
