@@ -43,7 +43,8 @@
       text-decoration: none;
     }
 
-    a:focus-visible {
+    a:focus-visible,
+    button:focus-visible {
       outline: 3px solid #aaa2ff;
       outline-offset: 4px;
     }
@@ -55,7 +56,7 @@
 
     .site-header {
       position: relative;
-      z-index: 2;
+      z-index: 20;
       display: flex;
       min-height: 96px;
       align-items: center;
@@ -85,6 +86,37 @@
       font-size: 27px;
       font-weight: 700;
       line-height: 1;
+    }
+
+    .nav-toggle {
+      display: none;
+      width: 42px;
+      height: 42px;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--ink);
+      background: #fff;
+      cursor: pointer;
+    }
+
+    .nav-toggle:hover {
+      background: var(--lavender);
+      color: var(--purple);
+    }
+
+    .nav-toggle .icon-close {
+      display: none;
+    }
+
+    .nav-toggle[aria-expanded="true"] .icon-menu {
+      display: none;
+    }
+
+    .nav-toggle[aria-expanded="true"] .icon-close {
+      display: block;
     }
 
     .header-nav {
@@ -1071,6 +1103,50 @@
       }
     }
 
+    @media (max-width: 860px) {
+      .nav-toggle {
+        display: inline-flex;
+      }
+
+      .header-nav {
+        display: none;
+        position: absolute;
+        top: calc(100% - 6px);
+        left: 0;
+        right: 0;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 4px;
+        padding: 14px;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        background: #fff;
+        box-shadow: 0 18px 40px rgb(24 35 56 / 12%);
+      }
+
+      .header-nav.is-open {
+        display: flex;
+      }
+
+      .header-nav a:not(.button) {
+        display: block;
+        padding: 12px 14px;
+        border-radius: 8px;
+        color: var(--ink);
+        font-size: 15px;
+      }
+
+      .header-nav a:not(.button):hover {
+        background: var(--lavender);
+        color: var(--purple);
+      }
+
+      .header-nav .button {
+        width: 100%;
+        margin-top: 8px;
+      }
+    }
+
     @media (max-width: 700px) {
       .container {
         width: min(100% - 36px, 1280px);
@@ -1082,19 +1158,6 @@
 
       .brand {
         font-size: 20px;
-      }
-
-      .header-nav {
-        gap: 14px;
-      }
-
-      .header-nav a:not(.button) {
-        display: none;
-      }
-
-      .header-nav .button {
-        min-height: 42px;
-        padding: 0 14px;
       }
 
       .hero-inner {
@@ -1277,7 +1340,26 @@
       <span class="brand-mark" aria-hidden="true">e</span>
       <span>employease</span>
     </a>
-    <nav class="header-nav" aria-label="Main navigation">
+
+    <button
+      class="nav-toggle"
+      type="button"
+      aria-expanded="false"
+      aria-controls="header-nav"
+      aria-label="Open navigation menu"
+    >
+      <svg class="icon-menu" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <line x1="4" y1="7" x2="20" y2="7" />
+        <line x1="4" y1="12" x2="20" y2="12" />
+        <line x1="4" y1="17" x2="20" y2="17" />
+      </svg>
+      <svg class="icon-close" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <line x1="6" y1="6" x2="18" y2="18" />
+        <line x1="18" y1="6" x2="6" y2="18" />
+      </svg>
+    </button>
+
+    <nav class="header-nav" id="header-nav" aria-label="Main navigation">
       <a href="#platform">Platform</a>
       <a href="#for-your-team">For your team</a>
       <a href="#how-it-works">How it works</a>
@@ -1431,7 +1513,6 @@
               </div>
               <div class="portal-cards">
                 <div class="portal-card"><span class="portal-card-label">Hours this week</span><strong class="portal-card-value">32h 15m</strong><span class="portal-card-note">On track this week</span></div>
-                <div class="portal-card"><span class="portal-card-label">Leave balance</span><strong class="portal-card-value">12 days</strong><span class="portal-card-note">Available to request</span></div>
               </div>
               <div class="portal-lower">
                 <div class="portal-list"><h3>Recent activity</h3><div class="portal-list-row"><span>Clocked in today</span><strong>9:02 AM</strong></div><div class="portal-list-row"><span>Leave request</span><strong>Approved</strong></div></div>
@@ -1488,9 +1569,47 @@
     <nav class="footer-nav" aria-label="Footer navigation">
       <a href="#platform">Platform</a>
       <a href="{{ url('/login') }}">Sign in</a>
-      <a href="mailto:hello@employease.com">Contact</a>
+      <a href="mailto:kadengrisafi@gmail.com">Contact</a>
     </nav>
     <p class="copyright">© {{ date('Y') }} Employease. All rights reserved.</p>
   </footer>
+
+  <script>
+    (() => {
+      const toggle = document.querySelector('.nav-toggle');
+      const nav = document.getElementById('header-nav');
+      if (!toggle || !nav) return;
+
+      const setOpen = (isOpen) => {
+        toggle.setAttribute('aria-expanded', String(isOpen));
+        toggle.setAttribute('aria-label', isOpen ? 'Close navigation menu' : 'Open navigation menu');
+        nav.classList.toggle('is-open', isOpen);
+      };
+
+      toggle.addEventListener('click', () => {
+        const isExpanded = toggle.getAttribute('aria-expanded') === 'true';
+        setOpen(!isExpanded);
+      });
+
+      nav.addEventListener('click', (event) => {
+        if (event.target.closest('a')) setOpen(false);
+      });
+
+      document.addEventListener('click', (event) => {
+        if (!event.target.closest('.site-header')) setOpen(false);
+      });
+
+      document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && nav.classList.contains('is-open')) {
+          setOpen(false);
+          toggle.focus();
+        }
+      });
+
+      window.matchMedia('(min-width: 861px)').addEventListener('change', (event) => {
+        if (event.matches) setOpen(false);
+      });
+    })();
+  </script>
 </body>
 </html>
