@@ -32,6 +32,10 @@
           <p>Clock in before your scheduled start only after confirming the early punch.</p>
         </div>
       </section>
+      
+      @if (!$activePunch)
+        @include('employee.partials.unscheduled-clockin-dialog')
+      @endif
 
       <section class="card" aria-labelledby="attendance-preview-title">
         <div class="card-heading">

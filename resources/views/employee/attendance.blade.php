@@ -2,7 +2,6 @@
 
 @section('title', 'My attendance')
 @section('description', 'Keep track of your time and attendance.')
-@section('date-label', now()->format('l, F j, Y'))
 
 @push('styles')
   <style>

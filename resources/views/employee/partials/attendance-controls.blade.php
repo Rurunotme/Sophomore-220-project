@@ -10,17 +10,18 @@
   @if ($activePunch)
     <form method="POST" action="{{ route('employee.attendance.clock-out') }}">
       @csrf
-      <button class="button button-primary" type="submit">Clock out</button>
+      <button type="submit" class="button button-primary">Clock out</button>
     </form>
   @else
-    <form method="POST"
-          action="{{ route('employee.attendance.clock-in') }}"
-          data-early-clock-in-form
-          data-scheduled-start="{{ $scheduledStart->toIso8601String() }}"
-          data-scheduled-shift="{{ $scheduledShiftLabel }}">
+    <form
+      id="clock-in-form"
+      method="POST"
+      action="{{ route('employee.attendance.clock-in') }}"
+      data-scheduled-today="{{ $isScheduledToday ? '1' : '0' }}"
+    >
       @csrf
-      <input type="hidden" name="early_confirmation" value="0">
-      <button class="button button-primary" type="submit">Clock in</button>
+      <input type="hidden" name="unscheduled_confirmed" id="unscheduled-confirmed-input" value="0">
+      <button type="submit" class="button button-primary">Clock in</button>
     </form>
   @endif
 </div>

@@ -17,15 +17,64 @@ use App\Models\Role;
 
 class EmployeeController extends Controller
 {
-    private function attendanceSchedule(): array
+    private function getNextScheduledShift(int $employeeID, Carbon $now): ?array
     {
-        $scheduledStart = today()->setTime(12, 0);
-        $scheduledEnd = today()->setTime(16, 30);
+        $nextShiftRow = EmployeeShift::join('employee_schedules', 'employee_shifts.scheduleID', '=', 'employee_schedules.scheduleID')
+            ->where('employee_schedules.employeeID', $employeeID)
+            ->where('employee_shifts.endTime', '>', $now)
+            ->orderBy('employee_shifts.startTime')
+            ->select(
+                'employee_shifts.shiftID',
+                'employee_shifts.startTime',
+                'employee_shifts.endTime'
+            )
+            ->first();
+
+        if (!$nextShiftRow) {
+            return null;
+        }
+
+        $nsStart = Carbon::parse($nextShiftRow->startTime);
+        $nsEnd   = Carbon::parse($nextShiftRow->endTime);
+        $nsMins  = max(0, (int) round($nsStart->diffInSeconds($nsEnd) / 60));
+
+        if ($nsStart->lte($now) && $nsEnd->gt($now)) {
+            $statusLabel = 'In progress';
+        } elseif ($nsStart->isToday()) {
+            $statusLabel = 'Today';
+        } elseif ($nsStart->isTomorrow()) {
+            $statusLabel = 'Tomorrow';
+        } else {
+            $statusLabel = 'Upcoming';
+        }
 
         return [
-            'scheduledStart' => $scheduledStart,
-            'scheduledShiftLabel' => $scheduledStart->format('g:i A') . '–' . $scheduledEnd->format('g:i A'),
+            'date_label'   => $nsStart->format('D, M j, Y'),
+            'time_range'   => $nsStart->format('g:i A') . ' – ' . $nsEnd->format('g:i A'),
+            'duration'     => intdiv($nsMins, 60) . 'h ' . ($nsMins % 60) . 'm',
+            'status_label' => $statusLabel,
+            'is_active'    => $nsStart->lte($now) && $nsEnd->gt($now),
         ];
+    }
+
+    private function getTodayScheduledShifts(int $employeeID, Carbon $now)
+    {
+        return EmployeeShift::join('employee_schedules', 'employee_shifts.scheduleID', '=', 'employee_schedules.scheduleID')
+            ->where('employee_schedules.employeeID', $employeeID)
+            ->where(function ($query) use ($now) {
+                $query->whereDate('employee_shifts.startTime', $now->toDateString())
+                    ->orWhere(function ($q) use ($now) {
+                        $q->where('employee_shifts.startTime', '<=', $now)
+                        ->where('employee_shifts.endTime', '>', $now);
+                    });
+            })
+            ->orderBy('employee_shifts.startTime')
+            ->select(
+                'employee_shifts.shiftID',
+                'employee_shifts.startTime',
+                'employee_shifts.endTime'
+            )
+            ->get();
     }
 
     private function getEmployeeUser(){
@@ -52,99 +101,113 @@ class EmployeeController extends Controller
             ->limit(2)
             ->get();
         $now = now();
-    $role = Role::where('roleID', $user->roleID)->first();
+        $role = Role::where('roleID', $user->roleID)->first();
 
-    // Recent payslips (latest 3)
-    $deductionMultiplier = AdminController::DEDUCTION_RATE;
-    $recentPayslips = EmployeePaycheck::where('employeeID', $user->employeeID)
-        ->orderByDesc('payPeriodEnd')
-        ->orderByDesc('paycheckID')
-        ->limit(3)
-        ->get()
-        ->map(function ($paycheck) use ($deductionMultiplier) {
-            $grossPay   = (float) $paycheck->grossPaymentAmount;
-            $deductions = round($grossPay * $deductionMultiplier, 2);
-
-            return [
-                'id'          => $paycheck->paycheckID,
-                'month_label' => Carbon::parse($paycheck->payPeriodEnd)->format('F Y'),
-                'net_pay'     => round($grossPay - $deductions, 2),
-                'status'      => $paycheck->paymentStatus,
-            ];
-        });
-
-    // Leave summary & preview
-    $today = today()->toDateString();
-    $upcomingLeave = LeaveRequest::where('employeeID', $user->employeeID)
-        ->whereDate('returnDate', '>=', $today)
-        ->orderBy('leaveDate')
-        ->orderBy('requestID')
-        ->get()
-        ->map(fn ($leave) => $this->formatLeaveRequest($leave));
-
-    $leavePreview = $upcomingLeave->take(3);
-    if ($leavePreview->isEmpty()) {
-        $leavePreview = LeaveRequest::where('employeeID', $user->employeeID)
-            ->orderByDesc('leaveDate')
-            ->orderByDesc('requestID')
+        // Recent payslips (latest 3)
+        $deductionMultiplier = AdminController::DEDUCTION_RATE;
+        $recentPayslips = EmployeePaycheck::where('employeeID', $user->employeeID)
+            ->orderByDesc('payPeriodEnd')
+            ->orderByDesc('paycheckID')
             ->limit(3)
             ->get()
+            ->map(function ($paycheck) use ($deductionMultiplier) {
+                $grossPay   = (float) $paycheck->grossPaymentAmount;
+                $deductions = round($grossPay * $deductionMultiplier, 2);
+
+                return [
+                    'id'          => $paycheck->paycheckID,
+                    'month_label' => Carbon::parse($paycheck->payPeriodEnd)->format('F Y'),
+                    'net_pay'     => round($grossPay - $deductions, 2),
+                    'status'      => $paycheck->paymentStatus,
+                ];
+            });
+
+        // Leave summary & preview
+        $today = today()->toDateString();
+        $upcomingLeave = LeaveRequest::where('employeeID', $user->employeeID)
+            ->whereDate('returnDate', '>=', $today)
+            ->orderBy('leaveDate')
+            ->orderBy('requestID')
+            ->get()
             ->map(fn ($leave) => $this->formatLeaveRequest($leave));
-    }
 
-    $upcomingLeaveCount = $upcomingLeave->count();
-    $pendingLeaveCount  = LeaveRequest::where('employeeID', $user->employeeID)
-        ->where('status', 'Pending')
-        ->count();
+        $leavePreview = $upcomingLeave->take(3);
+        if ($leavePreview->isEmpty()) {
+            $leavePreview = LeaveRequest::where('employeeID', $user->employeeID)
+                ->orderByDesc('leaveDate')
+                ->orderByDesc('requestID')
+                ->limit(3)
+                ->get()
+                ->map(fn ($leave) => $this->formatLeaveRequest($leave));
+        }
 
-    $approvedDaysThisYear = LeaveRequest::where('employeeID', $user->employeeID)
-        ->where('status', 'Approved')
-        ->whereYear('leaveDate', $now->year)
-        ->get()
-        ->sum(function ($leave) {
-            $start  = Carbon::parse($leave->leaveDate)->startOfDay();
-            $return = Carbon::parse($leave->returnDate)->startOfDay();
-            return max(1, (int) $start->diffInDays($return));
-        });
+        $upcomingLeaveCount = $upcomingLeave->count();
+        $pendingLeaveCount  = LeaveRequest::where('employeeID', $user->employeeID)
+            ->where('status', 'Pending')
+            ->count();
 
-    // Current compensation preview
-    $db = Employee::query()->getConnection();
-    $latestEffectiveSalary = $db->table('salary_changes')
-        ->where('employeeID', $user->employeeID)
-        ->where('updateTime', '<=', $now)
-        ->orderByDesc('updateTime')
-        ->orderByDesc('salaryUpdateID')
-        ->first();
+        $approvedDaysThisYear = LeaveRequest::where('employeeID', $user->employeeID)
+            ->where('status', 'Approved')
+            ->whereYear('leaveDate', $now->year)
+            ->get()
+            ->sum(function ($leave) {
+                $start  = Carbon::parse($leave->leaveDate)->startOfDay();
+                $return = Carbon::parse($leave->returnDate)->startOfDay();
+                return max(1, (int) $start->diffInDays($return));
+            });
 
-    if ($latestEffectiveSalary) {
-        $currentRate      = (float) $latestEffectiveSalary->newSalary;
-        $currentType      = $latestEffectiveSalary->newSalaryType;
-        $latestSalaryDate = Carbon::parse($latestEffectiveSalary->updateTime)->format('M j, Y');
-    } else {
-        $earliestFutureSalary = $db->table('salary_changes')
+        // Current compensation preview
+        $db = Employee::query()->getConnection();
+        $latestEffectiveSalary = $db->table('salary_changes')
             ->where('employeeID', $user->employeeID)
-            ->where('updateTime', '>', $now)
-            ->orderBy('updateTime')
-            ->orderBy('salaryUpdateID')
+            ->where('updateTime', '<=', $now)
+            ->orderByDesc('updateTime')
+            ->orderByDesc('salaryUpdateID')
             ->first();
 
-        if ($earliestFutureSalary) {
-            $currentRate = (float) $earliestFutureSalary->oldSalary;
-            $currentType = $earliestFutureSalary->oldSalaryType;
+        if ($latestEffectiveSalary) {
+            $currentRate      = (float) $latestEffectiveSalary->newSalary;
+            $currentType      = $latestEffectiveSalary->newSalaryType;
+            $latestSalaryDate = Carbon::parse($latestEffectiveSalary->updateTime)->format('M j, Y');
         } else {
-            $currentRate = (float) ($role->salary ?? 0);
-            $currentType = !empty($role?->isSalary) ? 'salary' : 'hourly';
-        }
-        $latestSalaryDate = null;
-    }
+            $earliestFutureSalary = $db->table('salary_changes')
+                ->where('employeeID', $user->employeeID)
+                ->where('updateTime', '>', $now)
+                ->orderBy('updateTime')
+                ->orderBy('salaryUpdateID')
+                ->first();
 
-    $currentRateFormatted = $currentType === 'hourly'
-        ? '$' . number_format($currentRate, 2) . '/hr'
-        : '$' . number_format($currentRate, 2) . '/yr';
+            if ($earliestFutureSalary) {
+                $currentRate = (float) $earliestFutureSalary->oldSalary;
+                $currentType = $earliestFutureSalary->oldSalaryType;
+            } else {
+                $currentRate = (float) ($role->salary ?? 0);
+                $currentType = !empty($role?->isSalary) ? 'salary' : 'hourly';
+            }
+            $latestSalaryDate = null;
+        }
+
+        $currentRateFormatted = $currentType === 'hourly'
+            ? '$' . number_format($currentRate, 2) . '/hr'
+            : '$' . number_format($currentRate, 2) . '/yr';
+
+        $now = now();
+        $todayShifts = $this->getTodayScheduledShifts((int) $user->employeeID, $now);
+        $isScheduledToday = $this->hasScheduledShiftToday((int) $user->employeeID, $now);
+        $nextShift = $this->getNextScheduledShift((int) $user->employeeID, $now);
+
+        if ($todayShifts->isNotEmpty()) {
+            $scheduledShiftLabel = $todayShifts
+                ->map(fn ($shift) => Carbon::parse($shift->startTime)->format('g:i A') . ' – ' . Carbon::parse($shift->endTime)->format('g:i A'))
+                ->implode(', ');
+        } elseif ($nextShift) {
+            $scheduledShiftLabel = 'None today · Next: ' . $nextShift['date_label'] . ' (' . $nextShift['time_range'] . ')';
+        } else {
+            $scheduledShiftLabel = 'None scheduled';
+        }
 
         return view('employee.workspace', array_merge(
-            compact('user', 'activePunch', 'recentAttendanceRecords', 'recentPayslips','leavePreview','upcomingLeaveCount','pendingLeaveCount','approvedDaysThisYear','currentRateFormatted','latestSalaryDate'),
-            $this->attendanceSchedule()
+            compact('user', 'activePunch', 'recentAttendanceRecords', 'recentPayslips','leavePreview','upcomingLeaveCount','pendingLeaveCount','approvedDaysThisYear','currentRateFormatted','latestSalaryDate','isScheduledToday','nextShift','scheduledShiftLabel')
         ));
     }
 
@@ -319,7 +382,7 @@ class EmployeeController extends Controller
 
         if (!$isScheduledToday && !$request->boolean('unscheduled_confirmed')) {
             return redirect()
-                ->route('employee.attendance')
+                ->back(fallback: route('employee.attendance'))
                 ->with('confirm_unscheduled_clockin', true);
         }
 
@@ -347,10 +410,12 @@ class EmployeeController extends Controller
             ? 'You are clocked in. Have a good shift!'
             : 'You are clocked in for an unscheduled shift.';
 
-        return redirect()->route('employee.attendance')->with(
-            $clockedIn ? 'status' : 'error',
-            $clockedIn ? $successMessage : 'You are already clocked in.'
-        );
+        return redirect()
+            ->back(fallback: route('employee.attendance'))
+            ->with(
+                $clockedIn ? 'status' : 'error',
+                $clockedIn ? $successMessage : 'You are already clocked in.'
+            );
     }
 
     private function hasScheduledShiftToday(int $employeeID, Carbon $now): bool
