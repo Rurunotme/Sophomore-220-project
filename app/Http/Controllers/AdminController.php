@@ -20,7 +20,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class AdminController extends Controller
 {
-    private const LATE_AFTER = '09:05'; // clock in after this time = "Late"
+    private const LATE_GRACE_MINUTES = 5; // minutes past scheduled shift start before marked "Late"
     private const PER_PAGE = 15;        // how many rows show per page
     public const DEDUCTION_RATE = 0.07;
 
@@ -320,21 +320,22 @@ class AdminController extends Controller
             ]
         );
 
-    // Send everything to the page 
-    return view('admin.attendance', [
-        'user' => $user,
-        'records' => $records,
-        'stats' => $stats,
-        'departments' => $departments,
-        'from'     => $filters['from'],
-        'to'       => $filters['to'],
-        'multiDay' => !$filters['from']->isSameDay($filters['to']),
-        'search' => $filters['search'],        
-        'departmentID' => $filters['departmentID'],
-        'statusFilter' => $filters['statusFilter'],
-        'statuses'     => ['Present', 'Late', 'On leave', 'Absent'],
-    ]);
+        // Send everything to the page 
+        return view('admin.attendance', [
+            'user' => $user,
+            'records' => $records,
+            'stats' => $stats,
+            'departments' => $departments,
+            'from'     => $filters['from'],
+            'to'       => $filters['to'],
+            'multiDay' => !$filters['from']->isSameDay($filters['to']),
+            'search' => $filters['search'],        
+            'departmentID' => $filters['departmentID'],
+            'statusFilter' => $filters['statusFilter'],
+            'statuses'     => ['Present', 'Late', 'On leave', 'Absent'],
+        ]);
     }
+
     public function exportAttendance(Request $request): StreamedResponse
     {
         if (!$this->getAdminUser()) {
@@ -453,17 +454,24 @@ class AdminController extends Controller
     {
         // Get current employees, applying the search box and department filter
         $employees = Employee::query()
-            ->where('isCurrentEmployee', true)
-            ->where('roleID', '!=', 1) // leave out admins (roleID 1) from attendance
+            ->leftJoin('profile_pictures', 'employees.employeeID', '=', 'profile_pictures.employeeID')
+            ->where('employees.isCurrentEmployee', true)
+            ->where('employees.roleID', '!=', 1) // leave out admins (roleID 1) from attendance
             ->when($search !== '', function ($q) use ($search) {
                 $q->where(function ($q) use ($search) {
-                    $q->where('name', 'like', "%{$search}%")
-                      ->orWhere('email', 'like', "%{$search}%");
+                    $q->where('employees.name', 'like', "%{$search}%")
+                    ->orWhere('employees.email', 'like', "%{$search}%");
                 });
             })
-            ->when($departmentID, fn ($q) => $q->where('departmentID', $departmentID))
-            ->orderBy('name')
-            ->get(['employeeID', 'name', 'departmentID']);
+            ->when($departmentID, fn ($q) => $q->where('employees.departmentID', $departmentID))
+            ->select(
+                'employees.employeeID',
+                'employees.name',
+                'employees.departmentID'
+            )
+            ->selectRaw('profile_pictures.employeeID as profilePictureID')
+            ->orderBy('employees.name')
+            ->get();
 
         $ids = $employees->pluck('employeeID');
 
@@ -475,6 +483,20 @@ class AdminController extends Controller
             ->get()
             ->groupBy('employeeID')
             ->map(fn ($rows) => $rows->groupBy(fn ($p) => Carbon::parse($p->punchIn)->toDateString()));
+
+        // Get scheduled shifts in the date range, grouped by employee then by day
+        $shifts = EmployeeShift::join('employee_schedules', 'employee_shifts.scheduleID', '=', 'employee_schedules.scheduleID')
+            ->whereIn('employee_schedules.employeeID', $ids)
+            ->whereBetween('employee_shifts.startTime', [$from->copy()->startOfDay(), $to->copy()->endOfDay()])
+            ->orderBy('employee_shifts.startTime')
+            ->select(
+                'employee_schedules.employeeID',
+                'employee_shifts.startTime',
+                'employee_shifts.endTime'
+            )
+            ->get()
+            ->groupBy('employeeID')
+            ->map(fn ($rows) => $rows->groupBy(fn ($s) => Carbon::parse($s->startTime)->toDateString()));
 
         // Get approved leave requests that overlap the date range
         $leaves = LeaveRequest::whereIn('employeeID', $ids)
@@ -492,44 +514,46 @@ class AdminController extends Controller
             $isToday = $day->isToday();
 
             foreach ($employees as $emp) {
-                // This employee's punches for this day (empty if none)
                 $dayPunches = $punches[$emp->employeeID][$dayKey] ?? collect();
+                $dayShifts  = $shifts[$emp->employeeID][$dayKey] ?? collect();
 
                 $clockIn = $clockOut = null;
                 $seconds = null;
                 $hours   = '—';
 
                 if ($dayPunches->isNotEmpty()) {
-                    // They clocked in at least once
                     $clockIn = Carbon::parse($dayPunches->first()->punchIn);
 
-                    // Did they forget to clock out (or are they still working)?
                     $hasOpen = $dayPunches->contains(fn ($p) => $p->punchout === null);
 
                     if ($hasOpen) {
                         $hours = $isToday ? 'In progress' : 'Missing clock-out';
                     } else {
-                        // Everything is closed: add up the hours worked
                         $clockOut = Carbon::parse($dayPunches->last()->punchout);
                         $seconds  = $dayPunches->sum(fn ($p) =>
                             Carbon::parse($p->punchIn)->diffInSeconds(Carbon::parse($p->punchout), true));
                         $hours    = $this->formatDuration($seconds);
                     }
 
-                    // Late if the first clock-in was after LATE_AFTER
-                    $status = $clockIn->format('H:i') > self::LATE_AFTER ? 'Late' : 'Present';
+                    // Only mark Late if they actually had a scheduled shift today
+                    if ($dayShifts->isEmpty()) {
+                        $status = 'Present';
+                    } else {
+                        $scheduledStart = Carbon::parse($dayShifts->first()->startTime);
+                        $lateCutoff     = $scheduledStart->copy()->addMinutes(self::LATE_GRACE_MINUTES);
+                        $status         = $clockIn->gt($lateCutoff) ? 'Late' : 'Present';
+                    }
 
                 } elseif ($this->onLeave($leaves[$emp->employeeID] ?? collect(), $day)) {
-                    // No punch, but they have approved leave
                     $status = 'On leave';
 
                 } else {
-                    // No punch and no leave
                     $status = 'Absent';
                 }
 
-                // Add this row to the list
                 $records->push([
+                    'employeeID' => $emp->employeeID,
+                    'hasPicture' => !empty($emp->profilePictureID),
                     'name'       => $emp->name,
                     'department' => $departments[$emp->departmentID] ?? '—',
                     'date'       => $day->copy(),

@@ -10,16 +10,20 @@
 {{-- Page-specific styles. The layout already provides .card, .stats-grid, table, etc. --}}
 @push('styles')
 <style>
-  .filters {
+.filters {
     display: grid;
-    grid-template-columns: minmax(180px, 1.2fr) minmax(280px, 1.4fr) minmax(150px, 1fr) minmax(150px, 1fr);
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.55fr) minmax(0, 1fr) minmax(0, 1fr);
     margin-bottom: 28px;
     gap: 12px;
+  }
+  .filters > * {
+    min-width: 0;
   }
   .filters .select,
   .filters .search,
   .filters .date-input {
     width: 100%;
+    min-width: 0;
     min-height: 38px;
     padding: 0 12px;
     border: 1px solid var(--border);
@@ -30,23 +34,56 @@
     font-weight: 500;
   }
   .filters .date-range {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 12px;
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  background: #fff;
-}
-.date-range input {
-  border: 0;
-  background: transparent;
-  color: var(--text);
-  font-size: 12px;
-  font-weight: 500;
-}
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    min-height: 38px;
+    padding: 0 10px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: #fff;
+    overflow: hidden;
+  }
+  .date-range input {
+    flex: 1 1 0;
+    min-width: 0;
+    width: 100%;
+    border: 0;
+    background: transparent;
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 500;
+  }
 
-  /* Status badge colors (match the Figma) */
+  /* Employee avatar + name cell */
+  .employee-cell {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .employee-cell-avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    flex-shrink: 0;
+    border-radius: 999px;
+    background: var(--primary-light, #efecff);
+    color: var(--primary, #6554f5);
+    font-size: 11px;
+    font-weight: 600;
+    overflow: hidden;
+  }
+  .employee-cell-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  /* Status badge colors */
   .badge-present { background: #e9f6ef; color: #187453; }
   .badge-late    { background: #fff4db; color: #936000; }
   .badge-leave   { background: #eeecff; color: #5b4fe9; }
@@ -87,6 +124,10 @@
     opacity: 0.45;
     pointer-events: none;
   }
+
+  @media (max-width: 1180px) {
+    .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
   @media (max-width: 720px) {
     .filters { grid-template-columns: minmax(0, 1fr); }
   }
@@ -104,12 +145,10 @@
     <article class="card">
       <p>Absent</p>
       <strong class="stat-value">{{ $stats['absent'] }}</strong>
-      <span class="stat-note">No clock-in and no approved leave</span>
     </article>
     <article class="card">
       <p>On approved leave</p>
       <strong class="stat-value">{{ $stats['onLeave'] }}</strong>
-      <span class="stat-note">Approved requests</span>
     </article>
     <article class="card">
       <p>Average workday</p>
@@ -181,7 +220,18 @@
               };
             @endphp
             <tr>
-              <td class="name-cell">{{ $row['name'] }}</td>
+              <td class="name-cell">
+                <div class="employee-cell">
+                  <span class="employee-cell-avatar" aria-hidden="true">
+                    @if (!empty($row['hasPicture']))
+                      <img src="{{ route('employee.picture', $row['employeeID']) }}" alt="">
+                    @else
+                      {{ strtoupper(substr($row['name'], 0, 1)) }}
+                    @endif
+                  </span>
+                  <span>{{ $row['name'] }}</span>
+                </div>
+              </td>
               @if ($multiDay)
               <td class="muted-cell">{{ $row['date']->format('M j, Y') }}</td>
               @endif
