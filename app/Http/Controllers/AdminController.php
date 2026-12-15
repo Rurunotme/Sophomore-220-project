@@ -67,6 +67,8 @@ class AdminController extends Controller
         ->groupBy('departments.departmentID', 'departments.departmentName')
         ->get();
 
+        $todayDate = today()->toDateString();
+
         $leaveRequests = LeaveRequest::join('employees', 'leave_requests.employeeID', '=', 'employees.employeeID')
         ->join('roles', 'employees.roleID', '=', 'roles.roleID')
         ->select(
@@ -77,17 +79,17 @@ class AdminController extends Controller
             'leave_requests.returnDate',
             'leave_requests.status'
         )
-        ->where('leave_requests.leaveDate', '>=', today())
-        ->where('leave_requests.status','=','Pending')
+        ->whereDate('leave_requests.returnDate', '>=', $todayDate)
+        ->where('leave_requests.status', 'Pending')
         ->where('employees.roleID', '!=', 1)
         ->where('employees.isCurrentEmployee', true)
-        ->orderByDesc('leave_requests.leaveDate')
+        ->orderBy('leave_requests.leaveDate')
         ->limit(3)
         ->get();
 
-        $totalLeaveRequests = Employee::join('leave_requests', 'employees.employeeID', '=', 'leave_requests.employeeID')
-        ->where('leave_requests.leaveDate', '>=', today())
-        ->where('leave_requests.status','!=','Approved')
+        $totalLeaveRequests = LeaveRequest::join('employees', 'leave_requests.employeeID', '=', 'employees.employeeID')
+        ->whereDate('leave_requests.returnDate', '>=', $todayDate)
+        ->where('leave_requests.status', 'Pending')
         ->where('employees.roleID', '!=', 1)
         ->where('employees.isCurrentEmployee', true)
         ->count();
@@ -217,6 +219,7 @@ class AdminController extends Controller
         ))";
 
         $employees = Employee::query()
+            ->where('employees.employeeID', '!=', $user->employeeID)
             ->leftJoin('departments', 'employees.departmentID', '=', 'departments.departmentID')
             ->leftJoin('roles', 'employees.roleID', '=', 'roles.roleID')
             ->leftJoin('profile_pictures', 'employees.employeeID', '=', 'profile_pictures.employeeID')
@@ -1244,6 +1247,18 @@ class AdminController extends Controller
         }
 
         $employee = Employee::findOrFail($employeeID);
+
+        if ((int) $employee->employeeID === (int) $user->employeeID) {
+            $message = 'You cannot edit your own account from the employee directory.';
+
+            if ($request->expectsJson()) {
+                return response()->json(['message' => $message], 403);
+            }
+
+            return redirect()
+                ->back()
+                ->withErrors(['employee' => $message]);
+        }
 
         $validated = $request->validate([
             'isCurrentEmployee' => ['required', 'boolean'],
