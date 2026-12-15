@@ -29,22 +29,16 @@
 
     .employee-filters {
       display: grid;
-      grid-template-columns: minmax(160px, 1fr) repeat(5, minmax(100px, 130px)) auto;
+      grid-template-columns: minmax(180px, 1fr) repeat(5, minmax(110px, 130px));
       align-items: center;
       gap: 8px;
       padding: 12px;
       border-bottom: 1px solid #e5e9f0;
     }
 
-    .employee-filters > * {
-      min-width: 0;
-    }
-
     .employee-search,
     .employee-filter {
-      box-sizing: border-box;
       width: 100%;
-      min-width: 0;
       height: 28px;
       padding: 0 9px;
       border: 1px solid #e5e9f0;
@@ -469,16 +463,15 @@
       align-items: center;
       justify-content: center;
       justify-self: start;
-      height: 28px;
-      padding: 0 10px;
+      height: 24px;
+      padding: 0 8px;
       border: 1px solid #e5e9f0;
       border-radius: 6px;
       background: #fff;
       color: #344054;
-      font-size: 10px;
+      font-size: 9px;
       font-weight: 500;
       text-decoration: none;
-      white-space: nowrap;
     }
 
     .reset-filter:hover {
@@ -650,7 +643,39 @@
       background: #5343e0;
     }
 
-    @media (max-width: 1180px) {
+    .employee-warning-banner {
+      padding: 10px 12px;
+      border: 1px solid #f5c2c7;
+      border-radius: 6px;
+      background: #fff1f2;
+      color: #b42332;
+      font-size: 12px;
+      line-height: 1.5;
+    }
+
+    .button-danger {
+      border-color: #b42332;
+      background: #b42332;
+      color: #fff;
+    }
+
+    .employee-edit-actions .button-danger:hover {
+      border-color: #912018;
+      background: #912018;
+      color: #fff;
+    }
+
+    @media (max-width: 680px) {
+      .employee-filters {
+        grid-template-columns: minmax(0, 1fr) minmax(120px, 0.6fr);
+      }
+
+      .employee-search-wrap {
+        grid-column: 1 / -1;
+      }
+    }
+
+    @media (min-width: 681px) and (max-width: 900px) {
       .employee-filters {
         grid-template-columns: repeat(3, minmax(0, 1fr));
       }
@@ -660,22 +685,16 @@
       }
     }
 
-    @media (max-width: 680px) {
-      .employee-filters {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-      }
-    }
-
     @media (max-width: 480px) {
-      .employee-filters {
-        grid-template-columns: minmax(0, 1fr);
-      }
-
       .employee-pagination {
         align-items: flex-start;
         flex-direction: column;
       }
+
+      .employee-filter {
+        outline:none;
     }
+}
   </style>
 @endpush
 @push('scripts')
@@ -872,7 +891,11 @@
       // Edit Employee Profile --------------------------------------------------------------
       const editDialog = document.getElementById('employee-edit-dialog');
       const editForm = document.getElementById('employee-edit-form');
-      
+      const adminWarningDialog = document.getElementById('admin-edit-warning-dialog');
+      const adminWarningName = document.getElementById('admin-warning-name');
+      const adminWarningCancel = document.getElementById('admin-warning-cancel');
+      const adminWarningConfirm = document.getElementById('admin-warning-confirm');
+
       if (editDialog && editForm) {
         const activeRadio = document.getElementById('edit-status-active');
         const inactiveRadio = document.getElementById('edit-status-inactive');
@@ -884,6 +907,9 @@
         const deptSelect = document.getElementById('edit-department');
         const roleInput = document.getElementById('edit-role');
         const cancelEditButton = editForm.querySelector('[data-close-edit-dialog], #employee-edit-cancel');
+
+        let editingAdmin = false;
+        let adminWarningConfirmed = false;
 
         function syncEditableState() {
           const isActive = activeRadio.checked;
@@ -900,6 +926,9 @@
             if (deptSelect) deptSelect.value = button.dataset.departmentId || '';
             if (roleInput) roleInput.value = button.dataset.roleId || '';
 
+            editingAdmin = button.dataset.roleId === '1';
+            adminWarningConfirmed = false;
+
             const isActive = button.dataset.active === '1';
             activeRadio.checked = isActive;
             inactiveRadio.checked = !isActive;
@@ -908,6 +937,30 @@
             editDialog.showModal();
           });
         });
+
+        editForm.addEventListener('submit', function (event) {
+          if (editingAdmin && !adminWarningConfirmed && adminWarningDialog) {
+            event.preventDefault();
+            if (adminWarningName) {
+              adminWarningName.textContent = nameInput ? nameInput.value.trim() || 'this admin' : 'this admin';
+            }
+            adminWarningDialog.showModal();
+          }
+        });
+
+        if (adminWarningCancel && adminWarningDialog) {
+          adminWarningCancel.addEventListener('click', function () {
+            adminWarningDialog.close();
+          });
+        }
+
+        if (adminWarningConfirm && adminWarningDialog) {
+          adminWarningConfirm.addEventListener('click', function () {
+            adminWarningConfirmed = true;
+            adminWarningDialog.close();
+            editForm.requestSubmit();
+          });
+        }
 
         activeRadio.addEventListener('change', syncEditableState);
         inactiveRadio.addEventListener('change', syncEditableState);
@@ -1250,6 +1303,24 @@
       </form>
     </dialog>
 
+    <dialog class="employee-edit-dialog" id="admin-edit-warning-dialog" aria-labelledby="admin-warning-title">
+      <div class="employee-edit-form">
+        <div class="employee-edit-header">
+          <h2 id="admin-warning-title">Confirm admin changes</h2>
+          <p>You are about to modify another workspace admin account.</p>
+        </div>
+
+        <div class="employee-warning-banner">
+          Changing <strong id="admin-warning-name"></strong>'s role, status, or details may affect their admin access to Employease.
+        </div>
+
+        <div class="actions employee-edit-actions">
+          <button class="button" type="button" id="admin-warning-cancel">Go back</button>
+          <button class="button button-danger" type="button" id="admin-warning-confirm">Yes, save changes</button>
+        </div>
+      </div>
+    </dialog>
+
     <dialog class="employee-edit-dialog" id="employee-create-dialog" aria-labelledby="employee-create-title">
       <form class="employee-edit-form" id="employee-create-form" method="POST" action="{{ route('admin.employees.store') }}">
         @csrf
@@ -1323,3 +1394,5 @@
   </section>
 @endsection
   
+
+
